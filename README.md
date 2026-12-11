@@ -1,10 +1,8 @@
 # School AI Assistant
 
-A Django web application for building AI-assisted tools for schools.
-
-> **Status: early scaffold.** The project currently contains only the Django
-> skeleton (settings, URLs, admin) and serves the default welcome page.
-> No application features exist yet.
+A Django REST API for a school course catalog: courses, their FAQs, and class
+timetables. It is an **API-first** project — there are no server-rendered pages, only JSON
+endpoints (plus the Django admin for data entry).
 
 ## Tech stack
 
@@ -12,12 +10,16 @@ A Django web application for building AI-assisted tools for schools.
 | --- | --- |
 | Python | 3.15.2 |
 | Django | 6.1.4 |
-| Database | SQLite (development) |
+| Django REST framework | 3.18.3 |
+| django-cors-headers | 4.9.0 |
+| Database | SQL Server 2025 Express (LocalDB) |
+| DB driver | mssql-django 2.0.0 + ODBC Driver 18 |
 
 ## Requirements
 
-- Python 3.15 or newer
-- Git
+- Python 3.12 or newer
+- SQL Server (LocalDB is enough for development)
+- Microsoft ODBC Driver 18 for SQL Server
 
 ## Getting started
 
@@ -26,9 +28,7 @@ git clone https://github.com/MyatThuta158/School-AI-Assistant.git
 cd School-AI-Assistant
 ```
 
-### 1. Create and activate a virtual environment
-
-Windows (PowerShell):
+### 1. Virtual environment
 
 ```powershell
 python -m venv .venv
@@ -43,25 +43,54 @@ source .venv/bin/activate
 ```
 
 > If PowerShell blocks the activation script, run
-> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` for that shell,
-> or call `.venv\Scripts\python.exe` directly instead of activating.
+> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` for that shell, or call
+> `.venv\Scripts\python.exe` directly instead of activating.
 
-### 2. Install dependencies
+### 2. Dependencies
 
 ```bash
-python -m pip install --upgrade pip
-python -m pip install "Django==6.1.4"
+python -m pip install -r requirements.txt
 ```
 
-### 3. Create the database
+### 3. Configuration
+
+```bash
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+```
+
+Then fill in `.env`. Every setting is required unless noted:
+
+| Key | Example | Notes |
+| --- | --- | --- |
+| `SECRET_KEY` | long random string | Generate with `python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"` |
+| `DEBUG` | `True` | `False` in production |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
+| `DB_NAME` | `SchoolAIAssistant` | |
+| `DB_HOST` | `(localdb)\MSSQLLocalDB` | Or `localhost\SQLEXPRESS` |
+| `DB_PORT` | *(blank)* | LocalDB ignores the port |
+| `DB_DRIVER` | `ODBC Driver 18 for SQL Server` | Must match an installed driver |
+| `DB_TRUSTED_CONNECTION` | `yes` | Windows authentication |
+| `DB_USER` / `DB_PASSWORD` | *(blank)* | Only for SQL authentication |
+| `DB_TRUST_SERVER_CERTIFICATE` | `yes` | Dev only; defaults to `no`; `no` in production |
+| `CORS_ALLOWED_ORIGINS` | *(blank)* | Comma-separated browser origins; blank = same-origin only |
+
+`.env` is git-ignored. Never commit it.
+
+### 4. Create the database and schema
+
+Create an empty database once:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -Q "CREATE DATABASE SchoolAIAssistant"
+```
+
+Then build the tables:
 
 ```bash
 python manage.py migrate
 ```
 
-This creates `db.sqlite3` in the project root. The file is git-ignored.
-
-### 4. Run the development server
+### 5. Run
 
 ```bash
 python manage.py runserver
@@ -69,8 +98,8 @@ python manage.py runserver
 
 | URL | What it is |
 | --- | --- |
-| <http://127.0.0.1:8000/> | Default Django welcome page |
-| <http://127.0.0.1:8000/admin/> | Admin (needs a superuser, below) |
+| <http://127.0.0.1:8000/api/v1/> | API root (browsable) |
+| <http://127.0.0.1:8000/admin/> | Admin (needs a superuser) |
 
 Create an admin account:
 
@@ -78,50 +107,114 @@ Create an admin account:
 python manage.py createsuperuser
 ```
 
+## API
+
+All endpoints are under `/api/v1/`. Reads are public; **writes require a staff account**
+(`is_staff=True`). Log in through `/admin/` and use the browsable API, or send a session
+cookie. Non-staff users get `403` on write methods.
+
+| Resource | Endpoints | Filters |
+| --- | --- | --- |
+| Courses | `GET/POST /api/v1/courses/`<br>`GET/PUT/PATCH/DELETE /api/v1/courses/{id}/` | `course_type`, `search`, `ordering` |
+| FAQs | `GET/POST /api/v1/faqs/`<br>`GET/PUT/PATCH/DELETE /api/v1/faqs/{id}/` | `course`, `search` |
+| Timetable | `GET/POST /api/v1/timetable/`<br>`GET/PUT/PATCH/DELETE /api/v1/timetable/{id}/` | `course`, `date_from`, `date_to` (ISO dates), `ordering` |
+
+List responses are paginated (`count`, `next`, `previous`, `results`, 20 per page).
+
+Examples:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/courses/
+curl "http://127.0.0.1:8000/api/v1/courses/?course_type=Core&search=math"
+curl "http://127.0.0.1:8000/api/v1/faqs/?course=<course-uuid>"
+curl "http://127.0.0.1:8000/api/v1/timetable/?date_from=2026-03-01&date_to=2026-03-31"
+```
+
+Validation mirrors the database constraints, so bad input returns `400` with a field
+message instead of a server error:
+
+- `course_fees` cannot be negative.
+- A timetable entry needs `class_timetable_from < class_timetable_to`.
+- One class per course per date per start time (`uq_timetable_slot`).
+
+## Data model
+
+```text
+Course 1 ──── * FAQ
+Course 1 ──── * Class_Timetable
+```
+
+| Table | Key columns |
+| --- | --- |
+| `Course` | `course_id` (UUID PK), `course_name`, `course_description`, `course_fees`, `course_type` |
+| `FAQ` | `faq_id` (UUID PK), `course_id` (FK, cascade), `faq_question`, `faq_answer` |
+| `Class_Timetable` | `class_timetable_id` (UUID PK), `course_id` (FK, cascade), `class_timetable_date`, `_from`, `_to`, `_max_student` |
+
+Deleting a course deletes its FAQs and timetable entries (`ON DELETE CASCADE`).
+
+Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
+`uq_timetable_slot` (course, date, start), and `FAQ.course_id`.
+
 ## Project structure
 
 ```text
 .
-├── manage.py            # Django command-line entry point
-├── config/              # Project package
-│   ├── settings.py      # Settings (single module for now)
-│   ├── urls.py          # Root URL configuration
-│   ├── wsgi.py          # WSGI entry point
-│   └── asgi.py          # ASGI entry point
-├── docs/                # Documentation
-└── .venv/               # Virtual environment (git-ignored)
+├── manage.py                 # Django command-line entry point
+├── requirements.txt          # Pinned dependencies
+├── .env.example              # Configuration template (copy to .env)
+├── config/                   # Project package
+│   ├── settings.py           # Settings, read from environment
+│   ├── urls.py               # Root URLs: /admin/, /api/v1/
+│   ├── db_backend/           # SQL Server backend with native uniqueidentifier UUIDs
+│   ├── wsgi.py / asgi.py     # Server entry points
+├── accounts/                 # Custom user model (UUID primary key)
+├── catalog/                  # Course, FAQ, Class_Timetable + API
+│   ├── models.py             # Tables
+│   ├── serializers.py        # JSON shaping and validation
+│   ├── views.py              # ViewSets and filtering
+│   ├── urls.py               # Router: courses, faqs, timetable
+│   ├── admin.py              # Admin registration
+│   └── migrations/           # Schema history
+├── docs/                     # ERD and design notes
+└── .venv/                    # Virtual environment (git-ignored)
 ```
-
-Django apps will live next to `config/` at the repository root.
 
 ## Common commands
 
 | Task | Command |
 | --- | --- |
-| Run the server | `python manage.py runserver` |
+| Run the API | `python manage.py runserver` |
 | Apply migrations | `python manage.py migrate` |
-| Make migrations | `python manage.py makemigrations` |
+| Record model changes | `python manage.py makemigrations` |
 | Validate configuration | `python manage.py check` |
-| Open a Django shell | `python manage.py shell` |
+| Django shell | `python manage.py shell` |
 | Create an admin user | `python manage.py createsuperuser` |
+| Run the test suite | `python manage.py test catalog` |
 
-## Configuration
+## Notes for contributors
 
-Settings live in `config/settings.py`.
-
-- `DEBUG = True` and the placeholder `SECRET_KEY` are development-only and
-  must not be used in production.
-- `ALLOWED_HOSTS` is empty, which is correct for local development.
-- The database is SQLite at `BASE_DIR / 'db.sqlite3'`.
-- Time zone is `UTC`; timestamps are stored timezone-aware (`USE_TZ = True`).
+- **Never edit the database schema by hand.** Change `models.py`, run `makemigrations`,
+  then `migrate`.
+- Table names follow the ERD (`Course`, `FAQ`, `Class_Timetable`), not Django's
+  `<app>_<model>` defaults.
+- UUID primary keys use SQL Server's native `uniqueidentifier` via `config/db_backend/`.
+  Plain `mssql` maps them to `char(32)`.
+- Full-text FAQ search is not implemented: SQL Server Full-Text Search is not installed on
+  LocalDB, and `nvarchar(max)` columns cannot be B-tree indexed. Semantic search is
+  planned separately.
 
 ## Roadmap
 
-- [x] Django project skeleton (`config/` package, SQLite, admin)
-- [ ] `accounts` app with a custom user model
-- [ ] First page rendering end to end (URL → view → template)
-- [ ] Linting (`ruff`) and test (`pytest`) baseline
+- [x] Django project skeleton
+- [x] Custom user model with UUID primary keys
+- [x] Course / FAQ / Class_Timetable schema on SQL Server
+- [x] REST API for catalog reads and writes
+- [x] Staff-only writes and CORS support
+- [x] Catalog test suite (`manage.py test catalog`)
+- [ ] Authentication tokens for non-browser clients (JWT or DRF tokens)
+- [ ] FAQ semantic search (embeddings)
 - [ ] AI assistance features
+- [ ] Linting baseline (`ruff`)
 
 ## License
 
