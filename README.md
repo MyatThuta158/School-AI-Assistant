@@ -169,11 +169,19 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 │   ├── wsgi.py / asgi.py     # Server entry points
 ├── accounts/                 # Custom user model (UUID primary key)
 ├── catalog/                  # Course, FAQ, Class_Timetable + API
-│   ├── models.py             # Tables
-│   ├── serializers.py        # JSON shaping and validation
+│   ├── models/               # One module per table, re-exported by __init__
+│   │   ├── course.py
+│   │   ├── faq.py            # imports Course from .course
+│   │   └── class_timetable.py
+│   ├── serializers/          # One module per resource, re-exported by __init__
+│   │   ├── course.py
+│   │   ├── faq.py
+│   │   └── class_timetable.py
+│   ├── permissions.py        # Public reads, staff-only writes
 │   ├── views.py              # ViewSets and filtering
 │   ├── urls.py               # Router: courses, faqs, timetable
 │   ├── admin.py              # Admin registration
+│   ├── tests.py              # API + schema tests
 │   └── migrations/           # Schema history
 ├── docs/                     # ERD and design notes
 └── .venv/                    # Virtual environment (git-ignored)
