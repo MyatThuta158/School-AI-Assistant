@@ -1,0 +1,94 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="u0gqxaWOSQQT0r4RSTPe">
+    <mxGraphModel dx="1776" dy="1062" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="470" width="600" x="100" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Class_Timetable" vertex="1">
+          <mxGeometry height="60" width="120" x="160" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-4" edge="1" parent="1" source="zp3PFzwQ3zhULDwwhF18-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=ERmany;endFill=0;" target="zp3PFzwQ3zhULDwwhF18-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-5" edge="1" parent="1" source="zp3PFzwQ3zhULDwwhF18-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=ERmany;endFill=0;" target="zp3PFzwQ3zhULDwwhF18-1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="Course" vertex="1">
+          <mxGeometry height="60" width="120" x="450" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="FAQ" vertex="1">
+          <mxGeometry height="60" width="120" x="450" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-34" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="790" width="1000" x="110" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-13" parent="1" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="Courses" vertex="1">
+          <mxGeometry height="230" width="290" x="620" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-17" parent="zp3PFzwQ3zhULDwwhF18-13" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_ID: GUID (PK)" vertex="1">
+          <mxGeometry height="40" width="290" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-18" parent="zp3PFzwQ3zhULDwwhF18-13" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_Name: nVarchar(500)" vertex="1">
+          <mxGeometry height="40" width="290" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-19" parent="zp3PFzwQ3zhULDwwhF18-13" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_Description: nVarchar(Max)" vertex="1">
+          <mxGeometry height="40" width="290" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-20" parent="zp3PFzwQ3zhULDwwhF18-13" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_Fees: decimal" vertex="1">
+          <mxGeometry height="40" width="290" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-30" parent="zp3PFzwQ3zhULDwwhF18-13" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_type: nVarchar(50)" vertex="1">
+          <mxGeometry height="40" width="290" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-35" connectable="0" parent="1" style="group" value="" vertex="1">
+          <mxGeometry height="620" width="640" x="270" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-7" parent="zp3PFzwQ3zhULDwwhF18-35" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="FAQ" vertex="1">
+          <mxGeometry height="170" width="180" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-8" parent="zp3PFzwQ3zhULDwwhF18-7" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="FAQ_ID: GUID (PK)" vertex="1">
+          <mxGeometry height="30" width="180" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-9" parent="zp3PFzwQ3zhULDwwhF18-7" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="FAQ_Question: nVarchar(Max)" vertex="1">
+          <mxGeometry height="30" width="180" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-10" parent="zp3PFzwQ3zhULDwwhF18-7" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="FAQ_Answer: nVarchar(Max)" vertex="1">
+          <mxGeometry height="40" width="180" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-12" parent="zp3PFzwQ3zhULDwwhF18-7" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_ID (FK): GUID (FK)" vertex="1">
+          <mxGeometry height="40" width="180" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-32" edge="1" parent="zp3PFzwQ3zhULDwwhF18-35" source="zp3PFzwQ3zhULDwwhF18-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=ERmany;endFill=0;" target="zp3PFzwQ3zhULDwwhF18-7">
+          <mxGeometry relative="1" x="0.0057" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-33" edge="1" parent="zp3PFzwQ3zhULDwwhF18-35" source="zp3PFzwQ3zhULDwwhF18-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=ERmany;endFill=0;" target="zp3PFzwQ3zhULDwwhF18-21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-21" parent="zp3PFzwQ3zhULDwwhF18-35" style="swimlane;swimlaneCorners=1;fontStyle=0;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=1;marginBottom=0;whiteSpace=wrap;html=1;" value="Class_Timetable" vertex="1">
+          <mxGeometry height="270" width="290" x="350" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-22" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Class_Timetable: Guid (PK)" vertex="1">
+          <mxGeometry height="40" width="290" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-26" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Class_Timetable_Date: Datetime" vertex="1">
+          <mxGeometry height="40" width="290" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-27" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Class_Timetable_From: Time" vertex="1">
+          <mxGeometry height="40" width="290" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-28" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Class_Timetable_To: Time" vertex="1">
+          <mxGeometry height="40" width="290" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-29" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Class_Timetable_MaxStudent: Number" vertex="1">
+          <mxGeometry height="40" width="290" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="zp3PFzwQ3zhULDwwhF18-31" parent="zp3PFzwQ3zhULDwwhF18-21" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=4;spacingRight=4;overflow=hidden;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;rotatable=0;whiteSpace=wrap;html=1;" value="Course_ID: GUID (FK)" vertex="1">
+          <mxGeometry height="40" width="290" y="230" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
