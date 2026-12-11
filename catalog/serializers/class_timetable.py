@@ -1,40 +1,6 @@
-"""Request/response shaping for the catalog API.
-
-Serializers are the only place that knows how a model maps to JSON: views stay thin, and
-validation rules mirror the database constraints so clients get a 400 instead of a 500.
-"""
-
 from rest_framework import serializers
 
-from catalog.models import ClassTimetable, Course, Faq
-
-
-class CourseSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Course
-        fields = [
-            "course_id",
-            "course_name",
-            "course_description",
-            "course_fees",
-            "course_type",
-        ]
-        read_only_fields = ["course_id"]
-
-    def validate_course_fees(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Fees cannot be negative.")
-        return value
-
-
-class FaqSerializer(serializers.ModelSerializer):
-    # Denormalised so a client can list FAQs without a second request per row.
-    course_name = serializers.CharField(source="course.course_name", read_only=True)
-
-    class Meta:
-        model = Faq
-        fields = ["faq_id", "course", "course_name", "faq_question", "faq_answer"]
-        read_only_fields = ["faq_id"]
+from catalog.models import ClassTimetable
 
 
 class ClassTimetableSerializer(serializers.ModelSerializer):
