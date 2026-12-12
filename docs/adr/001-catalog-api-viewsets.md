@@ -66,11 +66,15 @@ surface as a `500`.
   equivalents. `reverse("course-list")`, `reverse("course-detail", args=[pk])` and the
   `faq-*` / `timetable-*` equivalents resolve.
 - Router-generated page: `/api/v1/` now renders a browsable API root again.
+- **Query parameters.** `?search=` and `?ordering=` work through `DEFAULT_FILTER_BACKENDS`.
+  Both filters read their allowlist from the view, so each ViewSet declares `search_fields` /
+  `ordering_fields` — without them the filters are wired in but match nothing, which is a
+  silent failure worth a test (`test_search_matches_only_matching_rows`).
 - **Known reduction.** `CourseViewSet`, `FaqViewSet` and `ClassTimetableViewSet` no longer
-  implement the query-parameter filters and `?ordering=` validation that the previous views
-  provided (`?course_type=`, `?course=`, `?date_from=`, `?date_to=`, `ordering_error()`).
-  `DEFAULT_FILTER_BACKENDS` in settings keeps `?search=` and `?ordering=` working; the four
-  resource-specific filters are gone. Restoring them means overriding `get_queryset()` in the
-  relevant ViewSet — that is a follow-up change, not part of this ADR.
+  implement the resource-specific query-parameter filters the previous views provided
+  (`?course_type=`, `?course=`, `?date_from=`, `?date_to=`) or `ordering_error()`'s `400` for
+  an unknown ordering field. Restoring them means overriding `get_queryset()` in the relevant
+  ViewSet; that is a follow-up change, not part of this ADR. `docs/testcases/catalog-api.md`
+  TC-002, TC-003, TC-011 and TC-013 cover those filters and currently fail.
 - Tests live in `catalog/tests/api/`, one module per resource, sharing fixtures from
   `catalog/tests/__init__.py`.

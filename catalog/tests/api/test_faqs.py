@@ -24,6 +24,11 @@ class FaqListTests(CatalogAPITestCase):
         names = {r["course_name"] for r in self.client.get("/api/v1/faqs/").json()["results"]}
         self.assertEqual(names, {"Mathematics", "Art"})
 
+    def test_search_matches_only_matching_rows(self):
+        body = self.client.get("/api/v1/faqs/?search=refund").json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["results"][0]["faq_question"], "Refund policy?")
+
     def test_list_query_count_is_constant(self):
         """select_related means N FAQs cost the same queries as one."""
         with self.assertNumQueries(2):

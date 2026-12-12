@@ -15,6 +15,11 @@ class ClassTimetableViewSet(viewsets.ModelViewSet):
     """CRUD for class timetable entries."""
 
     serializer_class = ClassTimetableSerializer
+    ordering_fields = [
+        "class_timetable_date",
+        "class_timetable_from",
+        "class_timetable_max_student",
+    ]
 
     def get_queryset(self):
         # select_related: the serializer reads course.course_name (avoids N+1).

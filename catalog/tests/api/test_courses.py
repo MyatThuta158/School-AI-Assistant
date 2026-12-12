@@ -1,6 +1,7 @@
 """Tests for /api/v1/courses/."""
 
 import uuid
+from decimal import Decimal
 
 from catalog.models import Course, Faq
 from catalog.tests import CatalogAPITestCase
@@ -18,6 +19,22 @@ class CourseListTests(CatalogAPITestCase):
         Course.objects.create(course_name="Art", course_fees=300, course_type="Elective")
         names = [r["course_name"] for r in self.client.get("/api/v1/courses/").json()["results"]]
         self.assertEqual(names, ["Art", "Mathematics"])
+
+    def test_search_matches_only_matching_rows(self):
+        Course.objects.create(course_name="Art", course_fees=300, course_type="Elective")
+        body = self.client.get("/api/v1/courses/?search=math").json()
+        self.assertEqual([r["course_name"] for r in body["results"]], ["Mathematics"])
+
+    def test_search_with_no_match_returns_nothing(self):
+        body = self.client.get("/api/v1/courses/?search=zzzznomatch").json()
+        self.assertEqual(body["count"], 0)
+
+    def test_ordering_is_honoured(self):
+        Course.objects.create(course_name="Art", course_fees=300, course_type="Elective")
+        body = self.client.get("/api/v1/courses/?ordering=-course_fees").json()
+        # DRF renders Decimal as a string, so compare numerically.
+        fees = [Decimal(r["course_fees"]) for r in body["results"]]
+        self.assertEqual(fees, sorted(fees, reverse=True))
 
 
 class CourseRetrieveTests(CatalogAPITestCase):
