@@ -10,5 +10,11 @@ tests and any future caller.
 from catalog.serializers.class_timetable import ClassTimetableSerializer
 from catalog.serializers.course import CourseSerializer
 from catalog.serializers.faq import FaqSerializer
+from catalog.serializers.search import SemanticSearchQuerySerializer
 
-__all__ = ["CourseSerializer", "FaqSerializer", "ClassTimetableSerializer"]
+__all__ = [
+    "ClassTimetableSerializer",
+    "CourseSerializer",
+    "FaqSerializer",
+    "SemanticSearchQuerySerializer",
+]

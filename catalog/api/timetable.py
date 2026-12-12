@@ -6,6 +6,7 @@ from rest_framework.exceptions import ValidationError
 
 from catalog.models import ClassTimetable
 from catalog.serializers import ClassTimetableSerializer
+from catalog.services.embedding_sync import delete_timetable, sync_timetable
 
 # Same text the serializer's clash check uses, so a race treated here reads identically.
 SLOT_TAKEN = {"class_timetable_from": ["This course already has a class at that date and time."]}
@@ -31,9 +32,14 @@ class ClassTimetableViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         self._save(serializer)
+        sync_timetable(serializer.instance)
 
     def perform_update(self, serializer):
         self._save(serializer)
+        sync_timetable(serializer.instance)
+
+    def perform_destroy(self, instance):
+        delete_timetable(instance)
 
     def _save(self, serializer):
         """Save inside a savepoint, turning a racing constraint violation into a 400.
