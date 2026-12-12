@@ -3,3 +3,7 @@ django-cors-headers==4.9.0
 djangorestframework==3.18.3
 mssql-django==2.0.0
 python-dotenv==1.2.1
+# HTTP calls for the optional EMBEDDING_PROVIDER=http (OpenAI-compatible embeddings API).
+requests==2.34.2
+# Local embeddings for semantic search (EMBEDDING_PROVIDER=local). Pulls in torch.
+sentence-transformers==6.3.0

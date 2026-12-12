@@ -4,6 +4,7 @@ from rest_framework import viewsets
 
 from catalog.models import Course
 from catalog.serializers import CourseSerializer
+from catalog.services.embedding_sync import delete_course, sync_course
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -19,3 +20,15 @@ class CourseViewSet(viewsets.ModelViewSet):
         # Explicit ordering keeps pagination stable without a model Meta change
         # (which would require a migration).
         return Course.objects.order_by("course_name", "pk")
+
+    def perform_create(self, serializer):
+        serializer.save()
+        sync_course(serializer.instance)
+
+    def perform_update(self, serializer):
+        serializer.save()
+        sync_course(serializer.instance)
+
+    def perform_destroy(self, instance):
+        # The service collects child ids before deleting (the DB cascades those rows).
+        delete_course(instance)
