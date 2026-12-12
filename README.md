@@ -178,8 +178,12 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 │   │   ├── faq.py
 │   │   └── class_timetable.py
 │   ├── permissions.py        # Public reads, staff-only writes
-│   ├── views.py              # ViewSets and filtering
-│   ├── urls.py               # Router: courses, faqs, timetable
+│   ├── api/                  # Hand-written views: one class per HTTP verb
+│   │   ├── base.py           # BaseResourceView, dispatch_by_method, param helpers
+│   │   ├── courses/          # list.py, create.py, detail.py, update.py, delete.py
+│   │   ├── faqs/             # same five modules
+│   │   └── timetable/        # same five modules
+│   ├── urls.py               # Explicit paths: courses, faqs, timetable
 │   ├── admin.py              # Admin registration
 │   ├── tests.py              # API + schema tests
 │   └── migrations/           # Schema history
