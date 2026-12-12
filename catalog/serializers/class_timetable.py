@@ -18,6 +18,10 @@ class ClassTimetableSerializer(serializers.ModelSerializer):
             "class_timetable_max_student",
         ]
         read_only_fields = ["class_timetable_id"]
+        # DRF builds a UniqueTogetherValidator from UniqueConstraint automatically, which
+        # reports a duplicate slot as {"non_field_errors": ...}. Turning it off makes
+        # validate() the single place that reports the clash, keyed on class_timetable_from.
+        validators = []
 
     def validate(self, attrs):
         """Mirror ck_timetable_from_before_to and uq_timetable_slot as 400s, not 500s."""

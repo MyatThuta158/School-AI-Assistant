@@ -1,14 +1,7 @@
-"""Hand-written API views for the catalog app.
+"""ViewSets for the catalog app. One ViewSet per resource; the router builds the URLs."""
 
-Layout: one package per resource, one module per operation, one class per HTTP verb.
-Sharing across resources lives in ``catalog.api.base``.
+from catalog.api.courses import CourseViewSet
+from catalog.api.faqs import FaqViewSet
+from catalog.api.timetable import ClassTimetableViewSet
 
-    base.py          BaseResourceView + dispatch_by_method + query-param helpers
-    courses/         list, create, detail, update, delete
-    faqs/            list, create, detail, update, delete
-    timetable/       list, create, detail, update, delete
-"""
-
-from catalog.api.base import BaseResourceView
-
-__all__ = ["BaseResourceView"]
+__all__ = ["CourseViewSet", "FaqViewSet", "ClassTimetableViewSet"]

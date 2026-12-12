@@ -115,19 +115,22 @@ cookie. Non-staff users get `403` on write methods.
 
 | Resource | Endpoints | Filters |
 | --- | --- | --- |
-| Courses | `GET/POST /api/v1/courses/`<br>`GET/PUT/PATCH/DELETE /api/v1/courses/{id}/` | `course_type`, `search`, `ordering` |
-| FAQs | `GET/POST /api/v1/faqs/`<br>`GET/PUT/PATCH/DELETE /api/v1/faqs/{id}/` | `course`, `search` |
-| Timetable | `GET/POST /api/v1/timetable/`<br>`GET/PUT/PATCH/DELETE /api/v1/timetable/{id}/` | `course`, `date_from`, `date_to` (ISO dates), `ordering` |
+| Courses | `GET/POST /api/v1/courses/`<br>`GET/PUT/PATCH/DELETE /api/v1/courses/{id}/` | `search`, `ordering` |
+| FAQs | `GET/POST /api/v1/faqs/`<br>`GET/PUT/PATCH/DELETE /api/v1/faqs/{id}/` | `search`, `ordering` |
+| Timetable | `GET/POST /api/v1/timetable/`<br>`GET/PUT/PATCH/DELETE /api/v1/timetable/{id}/` | `ordering` |
 
-List responses are paginated (`count`, `next`, `previous`, `results`, 20 per page).
+`search` and `ordering` come from the project-wide `DEFAULT_FILTER_BACKENDS`
+(`SearchFilter`, `OrderingFilter`); the searchable and orderable fields are declared per
+ViewSet. List responses are paginated (`count`, `next`, `previous`, `results`, 20 per page)
+and ordered by `course_name` / `course_name, pk` / `class_timetable_date, class_timetable_from, pk`.
 
 Examples:
 
 ```bash
 curl http://127.0.0.1:8000/api/v1/courses/
-curl "http://127.0.0.1:8000/api/v1/courses/?course_type=Core&search=math"
-curl "http://127.0.0.1:8000/api/v1/faqs/?course=<course-uuid>"
-curl "http://127.0.0.1:8000/api/v1/timetable/?date_from=2026-03-01&date_to=2026-03-31"
+curl "http://127.0.0.1:8000/api/v1/courses/?search=math&ordering=course_fees"
+curl "http://127.0.0.1:8000/api/v1/faqs/?search=refund"
+curl "http://127.0.0.1:8000/api/v1/timetable/?ordering=class_timetable_date"
 ```
 
 Validation mirrors the database constraints, so bad input returns `400` with a field
@@ -178,16 +181,16 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 │   │   ├── faq.py
 │   │   └── class_timetable.py
 │   ├── permissions.py        # Public reads, staff-only writes
-│   ├── api/                  # Hand-written views: one class per HTTP verb
-│   │   ├── base.py           # BaseResourceView, dispatch_by_method, param helpers
-│   │   ├── courses/          # list.py, create.py, detail.py, update.py, delete.py
-│   │   ├── faqs/             # same five modules
-│   │   └── timetable/        # same five modules
-│   ├── urls.py               # Explicit paths: courses, faqs, timetable
+│   ├── api/                  # One ModelViewSet per resource
+│   │   ├── courses.py        # CourseViewSet
+│   │   ├── faqs.py           # FaqViewSet
+│   │   ├── timetable.py      # ClassTimetableViewSet
+│   │   └── urls.py           # DefaultRouter registrations
 │   ├── admin.py              # Admin registration
-│   ├── tests.py              # API + schema tests
+│   ├── tests/
+│   │   └── api/              # One test module per resource + shared fixtures
 │   └── migrations/           # Schema history
-├── docs/                     # ERD and design notes
+├── docs/                     # ERD, test cases and ADRs
 └── .venv/                    # Virtual environment (git-ignored)
 ```
 
@@ -214,6 +217,9 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 - Full-text FAQ search is not implemented: SQL Server Full-Text Search is not installed on
   LocalDB, and `nvarchar(max)` columns cannot be B-tree indexed. Semantic search is
   planned separately.
+- The catalog API is one `ModelViewSet` per resource; see
+  `docs/adr/001-catalog-api-viewsets.md` for why, and for the query-param filters the move
+  dropped.
 
 ## Roadmap
 
