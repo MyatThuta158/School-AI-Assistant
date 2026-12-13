@@ -1,10 +1,12 @@
-"""Embedding providers: turn texts into fixed-length vectors for semantic search.
+"""Embedding providers: turn texts into fixed-length vectors for the catalog rows.
 
-Three interchangeable implementations, selected by the ``EMBEDDINGS`` settings dict:
+Two interchangeable implementations, selected by the ``EMBEDDINGS`` settings dict:
 
 * ``local`` -- the default. ``sentence-transformers`` MiniLM model, offline and key-free.
-* ``http``  -- an OpenAI-compatible ``/embeddings`` API (key from ``EMBEDDINGS["API_KEY"]``).
 * ``fake``  -- deterministic hash vectors for tests and CI: no network, no model download.
+
+``http`` (work item 005's OpenAI-compatible API provider) was deleted with the design it
+served; see ``docs/adr/003-embeddings-per-catalog-row.md``.
 
 Call ``embed_texts`` (not the provider classes) -- it applies the one contract every
 implementation must satisfy: one vector per input text, always ``EMBEDDING_DIMENSION``

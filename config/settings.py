@@ -182,18 +182,15 @@ MAILERS = {
 }
 
 
-# Embeddings for semantic search (work item 005)
-# The provider implementations live in catalog/embeddings/; the reasoning in
-# docs/adr/002-vector-storage.md. Read per call by catalog.embeddings.get_provider(),
-# so tests can override with ``override_settings``.
+# Embeddings for the catalog rows (work item 006)
+# Every Course/FAQ/Class_Timetable row stores its vector in an `embedding` VECTOR(384)
+# column; the write path lives in catalog/services/embeddings.py and the reasoning in
+# docs/adr/003-embeddings-per-catalog-row.md. Read per call by
+# catalog.embeddings.get_provider(), so tests can override with ``override_settings``.
 EMBEDDINGS = {
-    # local: sentence-transformers MiniLM (offline, default). http: OpenAI-compatible
-    # API. fake: deterministic vectors, for tests only.
+    # local: sentence-transformers MiniLM (offline, default). fake: deterministic
+    # vectors, for tests only.
     "PROVIDER": env("EMBEDDING_PROVIDER", "local"),
-    # local: a sentence-transformers model name. http: the API's model id (must emit
-    # 384-float vectors -- the Embedding table stores VECTOR(384)).
+    # A sentence-transformers model name; must emit 384-float vectors, the column size.
     "MODEL": env("EMBEDDING_MODEL", "all-MiniLM-L6-v2"),
-    # http only: e.g. https://api.openai.com/v1 -- {API_BASE}/embeddings is called.
-    "API_BASE": env("EMBEDDING_API_BASE", ""),
-    "API_KEY": env("EMBEDDING_API_KEY", ""),
 }

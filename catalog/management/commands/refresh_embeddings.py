@@ -1,85 +1,81 @@
-"""Backfill or repair the Embedding table: the heal path for the vector index.
+"""Embed catalog rows that have no vector yet: the heal path for the catalog columns.
 
-Run it after bulk edits made outside the API (admin, shell, bulk_load), on first
-deploy of work item 005, and after an embedding-model change (see
-docs/adr/002-vector-storage.md for the procedure when the model's dimension changes).
+Run it after bulk edits made outside the API (admin, shell, bulk_load), on first deploy of
+work item 006, and after an embedding-model change (see
+docs/adr/003-embeddings-per-catalog-row.md for the dimension-change procedure).
 
-    python manage.py refresh_embeddings              # all resource types
+    python manage.py refresh_embeddings              # rows whose vector is NULL
     python manage.py refresh_embeddings --type faq   # one resource type
-    python manage.py refresh_embeddings --force      # re-embed even unchanged rows
+    python manage.py refresh_embeddings --force      # re-embed every row
 
-Unchanged rows are skipped via their content hash, so re-running the command with no
-changes (and no --force) writes nothing: it is safe to run as often as you like.
+Only rows with a NULL vector are touched by default, so re-running with no changes writes
+nothing and is safe to run as often as you like.
 """
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from catalog.models import ClassTimetable, Course, Embedding, Faq
-from catalog.services.embedding_sync import (
-    EmbeddingItem,
-    course_text,
-    faq_text,
-    timetable_text,
-    upsert_embeddings,
+from catalog.embeddings import embed_texts
+from catalog.models import ClassTimetable, Course, Faq
+from catalog.services.embeddings import (
+    embedding_text,
+    missing_embedding_ids,
+    write_vectors,
 )
-
-# resource type -> (queryset supplier, text recipe). Each queryset joins what its
-# recipe reads (course name), so no recipe triggers an extra query per row.
-_TYPES = {
-    Embedding.TYPE_COURSE: (lambda: Course.objects.order_by("pk"), course_text),
-    Embedding.TYPE_FAQ: (
-        lambda: Faq.objects.select_related("course").order_by("pk"),
-        faq_text,
-    ),
-    Embedding.TYPE_TIMETABLE: (
-        lambda: ClassTimetable.objects.select_related("course").order_by("pk"),
-        timetable_text,
-    ),
-}
 
 _BATCH_SIZE = 200
 
+# Resource type -> model. The order is the one used in output and --type choices.
+_MODELS = {
+    "course": Course,
+    "faq": Faq,
+    "timetable": ClassTimetable,
+}
+
 
 class Command(BaseCommand):
-    help = (
-        "Backfill or repair Embedding rows for Course, FAQ and Class_Timetable records."
-    )
+    help = "Embed catalog rows that have no vector yet (or every row with --force)."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--type",
-            choices=sorted(_TYPES),
+            choices=sorted(_MODELS),
             help="Restrict the run to one resource type (default: all three).",
         )
         parser.add_argument(
             "--force",
             action="store_true",
-            help="Re-embed rows whose content hash is unchanged too "
-            "(otherwise unchanged rows are skipped).",
+            help="Re-embed every row, not just the rows whose vector is NULL.",
         )
 
     def handle(self, *args, **options):
-        types = [options["type"]] if options["type"] else list(_TYPES)
+        types = [options["type"]] if options["type"] else list(_MODELS)
         force = options["force"]
 
         written = 0
         for resource_type in types:
-            queryset_supplier, build_text = _TYPES[resource_type]
-            for batch in self._batches(resource_type, queryset_supplier(), build_text):
-                written += upsert_embeddings(batch, force=force)
+            model = _MODELS[resource_type]
+            for batch in self._batches(model, force=force):
+                vectors = embed_texts([embedding_text(model, row) for row in batch])
+                written += write_vectors(
+                    model,
+                    [
+                        (row.pk, vector)
+                        for row, vector in zip(batch, vectors, strict=True)
+                    ],
+                )
 
         if written:
             message = f"Embedded {written} row(s) across {', '.join(types)}."
         else:
-            message = "Embeddings are already up to date; nothing was written."
+            message = "Every row already has a vector; nothing was written."
         self.stdout.write(self.style.SUCCESS(message))
 
-    def _batches(self, resource_type, queryset, build_text):
-        """Yield EmbeddingItem batches so the provider call (the slow part) stays bounded."""
+    def _batches(self, model, *, force: bool):
+        """Yield lists of rows to embed, so the provider call (the slow part) stays bounded."""
         batch = []
-        for row in queryset.iterator(chunk_size=_BATCH_SIZE):
-            batch.append(EmbeddingItem(resource_type, row.pk, build_text(row)))
+        for row in self._rows(model, force=force):
+            batch.append(row)
             if len(batch) == _BATCH_SIZE:
                 yield batch
                 batch = []
@@ -87,3 +83,15 @@ class Command(BaseCommand):
                 close_old_connections()
         if batch:
             yield batch
+
+    def _rows(self, model, *, force: bool):
+        if force:
+            yield from model.objects.order_by("pk").iterator(chunk_size=_BATCH_SIZE)
+            return
+
+        # Only the rows with a NULL vector: fetch their ids, then the rows in chunks small
+        # enough for one parameterised `pk__in` (SQL Server caps a statement at 2100 params).
+        missing = missing_embedding_ids(model)
+        for start in range(0, len(missing), _BATCH_SIZE):
+            chunk = missing[start : start + _BATCH_SIZE]
+            yield from model.objects.filter(pk__in=chunk).order_by("pk")

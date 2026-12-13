@@ -4,7 +4,11 @@ from rest_framework import viewsets
 
 from catalog.models import Faq
 from catalog.serializers import FaqSerializer
-from catalog.services.embedding_sync import delete_faq, sync_faq
+from catalog.services.embeddings import (
+    FAQ_EMBEDDED_FIELDS,
+    embed_faq,
+    embedded_fields_changed,
+)
 
 
 class FaqViewSet(viewsets.ModelViewSet):
@@ -22,11 +26,12 @@ class FaqViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save()
-        sync_faq(serializer.instance)
+        embed_faq(serializer.instance)
 
     def perform_update(self, serializer):
+        changed = embedded_fields_changed(
+            serializer.instance, serializer.validated_data, FAQ_EMBEDDED_FIELDS
+        )
         serializer.save()
-        sync_faq(serializer.instance)
-
-    def perform_destroy(self, instance):
-        delete_faq(instance)
+        if changed:
+            embed_faq(serializer.instance)
