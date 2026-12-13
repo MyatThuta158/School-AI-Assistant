@@ -31,4 +31,4 @@ entry on 2026-03-30 and one on 2026-03-31.
 | TC-020 | Schema: indexes | `ix_course_name`, `ix_course_type`, `ix_timetable_date`, `uq_timetable_slot` exist; no duplicate timetable `course_id` index |
 
 Out of scope for this pass (documented deferrals): token auth, throttling, OpenAPI, semantic
-FAQ search.
+FAQ search. Embedding columns are covered by `docs/testcases/catalog-embeddings.md`.

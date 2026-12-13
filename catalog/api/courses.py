@@ -4,7 +4,11 @@ from rest_framework import viewsets
 
 from catalog.models import Course
 from catalog.serializers import CourseSerializer
-from catalog.services.embedding_sync import delete_course, sync_course
+from catalog.services.embeddings import (
+    COURSE_EMBEDDED_FIELDS,
+    embed_course,
+    embedded_fields_changed,
+)
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -23,12 +27,14 @@ class CourseViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save()
-        sync_course(serializer.instance)
+        embed_course(serializer.instance)
 
     def perform_update(self, serializer):
+        # Compare before save: serializer.instance is still the stored row here, so an edit
+        # that leaves name/description/type alone (fees, say) does not re-embed.
+        changed = embedded_fields_changed(
+            serializer.instance, serializer.validated_data, COURSE_EMBEDDED_FIELDS
+        )
         serializer.save()
-        sync_course(serializer.instance)
-
-    def perform_destroy(self, instance):
-        # The service collects child ids before deleting (the DB cascades those rows).
-        delete_course(instance)
+        if changed:
+            embed_course(serializer.instance)

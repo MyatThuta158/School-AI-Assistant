@@ -6,10 +6,16 @@ from rest_framework.exceptions import ValidationError
 
 from catalog.models import ClassTimetable
 from catalog.serializers import ClassTimetableSerializer
-from catalog.services.embedding_sync import delete_timetable, sync_timetable
+from catalog.services.embeddings import (
+    TIMETABLE_EMBEDDED_FIELDS,
+    embed_timetable,
+    embedded_fields_changed,
+)
 
 # Same text the serializer's clash check uses, so a race treated here reads identically.
-SLOT_TAKEN = {"class_timetable_from": ["This course already has a class at that date and time."]}
+SLOT_TAKEN = {
+    "class_timetable_from": ["This course already has a class at that date and time."]
+}
 
 
 class ClassTimetableViewSet(viewsets.ModelViewSet):
@@ -25,21 +31,21 @@ class ClassTimetableViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         # select_related: the serializer reads course.course_name (avoids N+1).
         # Explicit ordering: keeps pagination stable without a model Meta change.
-        return (
-            ClassTimetable.objects.select_related("course")
-            .order_by("class_timetable_date", "class_timetable_from", "pk")
+        return ClassTimetable.objects.select_related("course").order_by(
+            "class_timetable_date", "class_timetable_from", "pk"
         )
 
     def perform_create(self, serializer):
         self._save(serializer)
-        sync_timetable(serializer.instance)
+        embed_timetable(serializer.instance)
 
     def perform_update(self, serializer):
+        changed = embedded_fields_changed(
+            serializer.instance, serializer.validated_data, TIMETABLE_EMBEDDED_FIELDS
+        )
         self._save(serializer)
-        sync_timetable(serializer.instance)
-
-    def perform_destroy(self, instance):
-        delete_timetable(instance)
+        if changed:
+            embed_timetable(serializer.instance)
 
     def _save(self, serializer):
         """Save inside a savepoint, turning a racing constraint violation into a 400.
