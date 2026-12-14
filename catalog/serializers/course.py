@@ -19,3 +19,23 @@ class CourseSerializer(serializers.ModelSerializer):
         if value < 0:
             raise serializers.ValidationError("Fees cannot be negative.")
         return value
+
+    def create(self, validated_data):
+        """Carry the view's vector onto the instance DRF is about to insert.
+
+        DRF builds the instance *inside* ``save()`` (after ``perform_create``) and passes it
+        to ``create()``, so the vector has to be merged in here -- one extra dict merge, no
+        extra query: the INSERT is still the single statement that stores the row.
+        """
+        embedding = getattr(self, "_pending_embedding", {})
+        return super().create({**validated_data, **embedding})
+
+    def save(self, **kwargs):
+        """Save with the vector built by the view, in the row's own INSERT."""
+        try:
+            self._pending_embedding = (
+                {"embedding": kwargs.pop("embedding")} if "embedding" in kwargs else {}
+            )
+            return super().save(**kwargs)
+        finally:
+            self._pending_embedding = {}

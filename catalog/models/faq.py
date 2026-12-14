@@ -2,7 +2,8 @@ import uuid
 
 from django.db import models
 
-from catalog.models.course import Course
+from catalog.models.course import EMBEDDING_DIMENSION, Course
+from catalog.models.vector import VectorField
 
 
 class Faq(models.Model):
@@ -10,6 +11,14 @@ class Faq(models.Model):
     faq_question = models.TextField()
     faq_answer = models.TextField()
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="faqs")
+    # Vector of question + answer. See Course.embedding for why it is nullable.
+    embedding = VectorField(
+        dim=EMBEDDING_DIMENSION,
+        null=True,
+        blank=True,
+        editable=False,
+        db_column="embedding",
+    )
 
     class Meta:
         db_table = "FAQ"

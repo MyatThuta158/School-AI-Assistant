@@ -1,8 +1,9 @@
 """Embed catalog rows that have no vector yet: the heal path for the catalog columns.
 
-Run it after bulk edits made outside the API (admin, shell, bulk_load), on first deploy of
-work item 006, and after an embedding-model change (see
-docs/adr/003-embeddings-per-catalog-row.md for the dimension-change procedure).
+The API builds a row's vector before saving it, so a row written through ``/api/v1/`` is
+already embedded. This command exists for rows written around the API (admin, shell,
+``bulk_load``) and for re-embedding after a model change (see
+``docs/adr/004-embedding-in-the-row-write.md`` for the dimension-change procedure).
 
     python manage.py refresh_embeddings              # rows whose vector is NULL
     python manage.py refresh_embeddings --type faq   # one resource type
@@ -12,16 +13,15 @@ Only rows with a NULL vector are touched by default, so re-running with no chang
 nothing and is safe to run as often as you like.
 """
 
-from django.core.management.base import BaseCommand
-from django.db import close_old_connections
+import logging
 
-from catalog.embeddings import embed_texts
+from django.core.management.base import BaseCommand, CommandError
+from django.db import DatabaseError, close_old_connections, transaction
+
 from catalog.models import ClassTimetable, Course, Faq
-from catalog.services.embeddings import (
-    embedding_text,
-    missing_embedding_ids,
-    write_vectors,
-)
+from catalog.services.embeddings import EmbeddingUnavailable, embed_rows
+
+logger = logging.getLogger(__name__)
 
 _BATCH_SIZE = 200
 
@@ -55,21 +55,43 @@ class Command(BaseCommand):
         written = 0
         for resource_type in types:
             model = _MODELS[resource_type]
-            for batch in self._batches(model, force=force):
-                vectors = embed_texts([embedding_text(model, row) for row in batch])
-                written += write_vectors(
-                    model,
-                    [
-                        (row.pk, vector)
-                        for row, vector in zip(batch, vectors, strict=True)
-                    ],
-                )
+            try:
+                for batch in self._batches(model, force=force):
+                    written += self._embed_batch(batch, force=force)
+            except EmbeddingUnavailable as exc:
+                # EmbeddingUnavailable carries an API-friendly message; a command needs the
+                # plain one, and must exit non-zero so a deploy script notices.
+                raise CommandError(
+                    f"Embedding failed for {resource_type} after {written} row(s) were "
+                    "written; the rows already updated keep their new vectors, the rest are "
+                    "unchanged. Fix the embedding model and re-run."
+                ) from exc
+            except DatabaseError as exc:
+                logger.exception("Writing %s vectors failed.", resource_type)
+                raise CommandError(
+                    f"Writing {resource_type} vectors failed after {written} row(s): {exc}"
+                ) from exc
 
         if written:
             message = f"Embedded {written} row(s) across {', '.join(types)}."
         else:
             message = "Every row already has a vector; nothing was written."
         self.stdout.write(self.style.SUCCESS(message))
+
+    def _embed_batch(self, batch, *, force: bool) -> int:
+        """Embed one batch and save the vectors in one transaction; returns the row count."""
+        rows = [row for row in batch if force or row.embedding is None]
+        if not rows:
+            return 0
+        embed_rows(rows)
+        # One UPDATE per row on purpose: `bulk_update` builds a single CASE expression whose
+        # parameters mssql-django binds as typed nvarchar, which the VECTOR column rejects
+        # ("JSON text is not properly formatted"). Per-row saves go through the field's own
+        # placeholder instead.
+        with transaction.atomic():
+            for row in rows:
+                row.save(update_fields=["embedding"])
+        return len(rows)
 
     def _batches(self, model, *, force: bool):
         """Yield lists of rows to embed, so the provider call (the slow part) stays bounded."""
@@ -89,9 +111,10 @@ class Command(BaseCommand):
             yield from model.objects.order_by("pk").iterator(chunk_size=_BATCH_SIZE)
             return
 
-        # Only the rows with a NULL vector: fetch their ids, then the rows in chunks small
-        # enough for one parameterised `pk__in` (SQL Server caps a statement at 2100 params).
-        missing = missing_embedding_ids(model)
-        for start in range(0, len(missing), _BATCH_SIZE):
-            chunk = missing[start : start + _BATCH_SIZE]
-            yield from model.objects.filter(pk__in=chunk).order_by("pk")
+        # The ORM can filter on the column now: one index-less scan per table, which is
+        # cheaper than the two round-trips (ids, then rows) the raw-SQL version needed.
+        yield from (
+            model.objects.filter(embedding__isnull=True)
+            .order_by("pk")
+            .iterator(chunk_size=_BATCH_SIZE)
+        )

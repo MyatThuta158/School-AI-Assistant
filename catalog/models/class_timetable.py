@@ -2,11 +2,14 @@ import uuid
 
 from django.db import models
 
-from catalog.models.course import Course
+from catalog.models.course import EMBEDDING_DIMENSION, Course
+from catalog.models.vector import VectorField
 
 
 class ClassTimetable(models.Model):
-    class_timetable_id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    class_timetable_id = models.UUIDField(
+        primary_key=True, default=uuid.uuid7, editable=False
+    )
     class_timetable_date = models.DateTimeField()
     class_timetable_from = models.TimeField()
     class_timetable_to = models.TimeField()
@@ -18,6 +21,14 @@ class ClassTimetable(models.Model):
         related_name="timetable_entries",
         db_index=False,
     )
+    # Vector of date + from + to + max students. See Course.embedding for why it is nullable.
+    embedding = VectorField(
+        dim=EMBEDDING_DIMENSION,
+        null=True,
+        blank=True,
+        editable=False,
+        db_column="embedding",
+    )
 
     class Meta:
         db_table = "Class_Timetable"
@@ -25,7 +36,9 @@ class ClassTimetable(models.Model):
         verbose_name_plural = "Class timetables"
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(class_timetable_from__lt=models.F("class_timetable_to")),
+                condition=models.Q(
+                    class_timetable_from__lt=models.F("class_timetable_to")
+                ),
                 name="ck_timetable_from_before_to",
             ),
             models.CheckConstraint(
