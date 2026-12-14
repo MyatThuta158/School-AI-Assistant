@@ -8,6 +8,11 @@ import uuid
 
 from django.db import models
 
+from catalog.models.vector import VectorField
+
+# all-MiniLM-L6-v2 emits 384 floats; the column type carries the dimension.
+EMBEDDING_DIMENSION = 384
+
 
 class Course(models.Model):
     course_id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
@@ -15,6 +20,16 @@ class Course(models.Model):
     course_description = models.TextField(blank=True, default="")
     course_fees = models.DecimalField(max_digits=10, decimal_places=2)
     course_type = models.CharField(max_length=50)
+    # Sentence vector of name + description + type (catalog/services/embeddings.py). Nullable:
+    # NOT NULL cannot be added to a populated table, and rows written without an embedding
+    # (admin, shell, bulk_load) legitimately have none until refresh_embeddings runs.
+    embedding = VectorField(
+        dim=EMBEDDING_DIMENSION,
+        null=True,
+        blank=True,
+        editable=False,
+        db_column="embedding",
+    )
 
     class Meta:
         db_table = "Course"

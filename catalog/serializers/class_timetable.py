@@ -23,6 +23,21 @@ class ClassTimetableSerializer(serializers.ModelSerializer):
         # validate() the single place that reports the clash, keyed on class_timetable_from.
         validators = []
 
+    def create(self, validated_data):
+        """Carry the view's vector onto the instance DRF is about to insert (see Course)."""
+        embedding = getattr(self, "_pending_embedding", {})
+        return super().create({**validated_data, **embedding})
+
+    def save(self, **kwargs):
+        """Save with the vector built by the view, in the row's own INSERT."""
+        try:
+            self._pending_embedding = (
+                {"embedding": kwargs.pop("embedding")} if "embedding" in kwargs else {}
+            )
+            return super().save(**kwargs)
+        finally:
+            self._pending_embedding = {}
+
     def validate(self, attrs):
         """Mirror ck_timetable_from_before_to and uq_timetable_slot as 400s, not 500s."""
         current = self.instance

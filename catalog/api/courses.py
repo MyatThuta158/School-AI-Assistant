@@ -1,14 +1,21 @@
 """CRUD for courses."""
 
+import logging
+
+from django.db import DatabaseError
 from rest_framework import viewsets
+from rest_framework.exceptions import APIException
 
 from catalog.models import Course
 from catalog.serializers import CourseSerializer
 from catalog.services.embeddings import (
     COURSE_EMBEDDED_FIELDS,
-    embed_course,
+    embed_payload,
+    embed_row,
     embedded_fields_changed,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class CourseViewSet(viewsets.ModelViewSet):
@@ -26,8 +33,18 @@ class CourseViewSet(viewsets.ModelViewSet):
         return Course.objects.order_by("course_name", "pk")
 
     def perform_create(self, serializer):
-        serializer.save()
-        embed_course(serializer.instance)
+        # The vector is built from the validated data before the INSERT (DRF has not created
+        # the instance yet) and handed to save(), so the row and its vector travel in one
+        # statement, one transaction. An embedding failure is already a 503 from the service;
+        # here the database itself is guarded.
+        try:
+            embedding = embed_payload(serializer.validated_data, Course)
+            serializer.save(embedding=embedding)
+        except DatabaseError as exc:
+            logger.exception("Saving a course failed; the request changes nothing.")
+            raise APIException(
+                "The course could not be saved. Please try again."
+            ) from exc
 
     def perform_update(self, serializer):
         # Compare before save: serializer.instance is still the stored row here, so an edit
@@ -35,6 +52,12 @@ class CourseViewSet(viewsets.ModelViewSet):
         changed = embedded_fields_changed(
             serializer.instance, serializer.validated_data, COURSE_EMBEDDED_FIELDS
         )
-        serializer.save()
-        if changed:
-            embed_course(serializer.instance)
+        try:
+            if changed:
+                embed_row(serializer.instance, Course)
+            serializer.save()
+        except DatabaseError as exc:
+            logger.exception("Updating course %s failed.", serializer.instance.pk)
+            raise APIException(
+                "The course could not be updated. Please try again."
+            ) from exc
