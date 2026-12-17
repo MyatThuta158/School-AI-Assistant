@@ -3,5 +3,7 @@ django-cors-headers==4.9.0
 djangorestframework==3.18.3
 mssql-django==2.0.0
 python-dotenv==1.2.1
+# OpenAI-compatible client, pointed at OpenRouter for the FAQ chatbot (work item 008).
+openai==3.72.0
 # Local embeddings for the catalog rows (EMBEDDING_PROVIDER=local). Pulls in torch.
 sentence-transformers==6.3.0

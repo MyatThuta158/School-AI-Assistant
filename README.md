@@ -77,6 +77,12 @@ Then fill in `.env`. Every setting is required unless noted:
 | `CORS_ALLOWED_ORIGINS` | *(blank)* | Comma-separated browser origins; blank = same-origin only |
 | `EMBEDDING_PROVIDER` | `local` | `local` (offline MiniLM) or `fake` (tests only) |
 | `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Must emit 384-float vectors (the `VECTOR(384)` column size) |
+| `OPENROUTER_API_KEY` | *(blank)* | Optional; the chatbot needs it. Create one at <https://openrouter.ai/keys> |
+| `OPENROUTER_MODEL` | `z-ai/glm-5.3:free` | A free OpenRouter model that supports tool calling |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | |
+| `OPENROUTER_TIMEOUT` | `60` | Seconds per LLM request |
+| `OPENROUTER_SITE_URL` / `OPENROUTER_APP_NAME` | *(blank)* / `School AI Assistant` | Optional OpenRouter attribution headers |
+| `AGENT_MAX_ITERATIONS` | `6` | Maximum LLM turns per chatbot question |
 
 `.env` is git-ignored. Never commit it.
 
@@ -214,6 +220,26 @@ then fuses their ranked lists with Reciprocal Rank Fusion (`k = 60`). An empty q
 returned, logged as an `ERROR`. FAQs with a `NULL` vector are text-searchable only. There is
 no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
 
+## FAQ chatbot (agentic function calling)
+
+`catalog/services/faq_agent.py` exposes one function:
+
+```python
+from catalog.services.faq_agent import answer_faq_question
+
+print(answer_faq_question("I just discovered the course. Can I join it?"))
+```
+
+The model (OpenRouter, OpenAI-compatible Chat Completions, see
+`catalog/services/openrouter.py`) decides whether to call a `search` tool wired to
+`search_faqs`. Every requested call is executed, its JSON results are added to the
+conversation, and the model is called again until it answers — at most `AGENT_MAX_ITERATIONS`
+turns, after which `AgentLoopLimitError` is raised. Invalid tool arguments, unknown tools and
+failed searches come back to the model as `{"error": ...}` so it can recover; an empty search
+says so, so the model can answer that it does not know instead of inventing an answer. A
+missing key or a provider outage raises `OpenRouterError`. There is no HTTP route or
+conversation memory yet. See `docs/adr/006-agentic-faq-chatbot.md`.
+
 ## Project structure
 
 ```text
@@ -241,7 +267,7 @@ no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
 │   ├── urls.py               # Router registrations
 │   ├── embeddings/           # Pluggable providers: local MiniLM, fake
 │   ├── selectors/            # Read-side queries: faq_search.py is the hybrid FAQ search
-│   ├── services/             # Write-side logic: embeddings.py owns every vector write
+│   ├── services/             # Use cases + external calls: embeddings, openrouter, faq_agent
 │   ├── api/                  # One ModelViewSet per resource
 │   │   ├── courses.py        # CourseViewSet
 │   │   ├── faqs.py           # FaqViewSet
@@ -250,7 +276,9 @@ no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
 │   ├── management/commands/  # refresh_embeddings (backfill/repair)
 │   ├── tests/
 │   │   ├── api/              # One test module per resource + embeddings
-│   │   └── test_faq_search.py  # Hybrid search (transactional: real worker threads)
+│   │   ├── test_faq_search.py  # Hybrid search (transactional: real worker threads)
+│   │   ├── test_faq_agent.py   # Agent loop, fake LLM, real selector wiring
+│   │   └── test_openrouter.py  # Client config and error boundary
 │   └── migrations/           # Schema history (0006 adds the VECTOR columns)
 ├── docs/                     # ERD, test cases and ADRs
 └── .venv/                    # Virtual environment (git-ignored)
@@ -298,6 +326,7 @@ no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
 - [x] Catalog test suite (`manage.py test catalog`)
 - [x] Per-row catalog embeddings (`VECTOR(384)` columns + `refresh_embeddings`)
 - [x] FAQ hybrid search (indexed text + vector, RRF, one function)
+- [x] Agentic FAQ chatbot (LLM tool calling over `search_faqs`, bounded loop)
 - [ ] Authentication tokens for non-browser clients (JWT or DRF tokens)
 - [ ] AI assistance features
 - [ ] Linting baseline (`ruff`)
