@@ -22,7 +22,8 @@ class FaqViewSet(viewsets.ModelViewSet):
     """CRUD for course FAQs."""
 
     serializer_class = FaqSerializer
-    # nvarchar(max), so this is a LIKE scan â€” fine now, revisit with full-text or vectors.
+    # This `?search=` filter is a LIKE scan over both columns. Hybrid ranking (text + vector
+    # over the question column's index) is catalog/selectors/faq_search.py, not this filter.
     search_fields = ["faq_question", "faq_answer"]
     ordering_fields = ["faq_question"]
 
