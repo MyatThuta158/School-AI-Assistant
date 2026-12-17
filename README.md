@@ -193,7 +193,26 @@ model is unavailable the write still succeeds, the error is logged and the vecto
 `docs/adr/003-embeddings-per-catalog-row.md`.
 
 Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
-`uq_timetable_slot` (course, date, start), and `FAQ.course_id`.
+`uq_timetable_slot` (course, date, start), `FAQ.course_id`, and `ix_faq_question` on
+`FAQ.faq_question` (migration `0007`; the column is bounded to 500 characters because SQL
+Server cannot index `nvarchar(max)`).
+
+## FAQ hybrid search
+
+`catalog/selectors/faq_search.py` exposes one public function:
+
+```python
+from catalog.selectors.faq_search import search_faqs
+
+faqs = search_faqs("is attendance compulsory", limit=5)  # -> list[Faq], best first
+```
+
+It runs two searches concurrently — an indexed text search over `faq_question` (prefix match
+first, then substring) and a cosine `VECTOR_DISTANCE` search over the FAQ `embedding` column —
+then fuses their ranked lists with Reciprocal Rank Fusion (`k = 60`). An empty question returns
+`[]`; if either search fails (e.g. the embedding model is down) the other's results are still
+returned, logged as an `ERROR`. FAQs with a `NULL` vector are text-searchable only. There is
+no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
 
 ## Project structure
 
@@ -221,7 +240,8 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 │   ├── permissions.py        # Public reads, staff-only writes
 │   ├── urls.py               # Router registrations
 │   ├── embeddings/           # Pluggable providers: local MiniLM, fake
-│   ├── services/             # Write-side logic: embeddings.py owns every vector read/write
+│   ├── selectors/            # Read-side queries: faq_search.py is the hybrid FAQ search
+│   ├── services/             # Write-side logic: embeddings.py owns every vector write
 │   ├── api/                  # One ModelViewSet per resource
 │   │   ├── courses.py        # CourseViewSet
 │   │   ├── faqs.py           # FaqViewSet
@@ -229,7 +249,8 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 │   ├── admin.py              # Admin registration
 │   ├── management/commands/  # refresh_embeddings (backfill/repair)
 │   ├── tests/
-│   │   └── api/              # One test module per resource + embeddings
+│   │   ├── api/              # One test module per resource + embeddings
+│   │   └── test_faq_search.py  # Hybrid search (transactional: real worker threads)
 │   └── migrations/           # Schema history (0006 adds the VECTOR columns)
 ├── docs/                     # ERD, test cases and ADRs
 └── .venv/                    # Virtual environment (git-ignored)
@@ -276,6 +297,7 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 - [x] Staff-only writes and CORS support
 - [x] Catalog test suite (`manage.py test catalog`)
 - [x] Per-row catalog embeddings (`VECTOR(384)` columns + `refresh_embeddings`)
+- [x] FAQ hybrid search (indexed text + vector, RRF, one function)
 - [ ] Authentication tokens for non-browser clients (JWT or DRF tokens)
 - [ ] AI assistance features
 - [ ] Linting baseline (`ruff`)
