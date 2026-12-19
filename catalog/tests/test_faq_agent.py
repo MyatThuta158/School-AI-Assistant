@@ -7,6 +7,8 @@ the tool is wired to the actual FAQ data.
 
 import copy
 import json
+from datetime import UTC, datetime, time
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
@@ -24,7 +26,7 @@ def message(content=None, tool_calls=None):
     return SimpleNamespace(content=content, tool_calls=tool_calls)
 
 
-def tool_call(call_id, name="search", arguments='{"query": "refund"}'):
+def tool_call(call_id, name="search_faqs", arguments='{"query": "refund"}'):
     return SimpleNamespace(
         id=call_id,
         function=SimpleNamespace(name=name, arguments=arguments),
@@ -238,10 +240,107 @@ class AgentLoopTests(TestCase):
         with self.assertRaises(faq_agent.AgentError):
             faq_agent.answer_faq_question("question", client=client)
 
-    def test_search_tool_schema_requires_query(self):
-        function = faq_agent.SEARCH_TOOL["function"]
-        self.assertEqual(function["name"], "search")
-        self.assertEqual(function["parameters"]["required"], ["query"])
+    def test_all_three_tools_are_offered_and_require_query(self):
+        functions = {
+            tool["function"]["name"]: tool["function"]
+            for tool in faq_agent.TOOL_DEFINITIONS
+        }
+        self.assertEqual(
+            set(functions), {"search_faqs", "search_courses", "search_timetables"}
+        )
+        for function in functions.values():
+            self.assertEqual(function["parameters"]["required"], ["query"])
+            self.assertFalse(function["parameters"]["additionalProperties"])
+
+    def test_history_is_sent_between_instructions_and_the_question(self):
+        client = FakeClient([message(content="Physics costs 1350.")])
+        history = [
+            {"role": "user", "content": "How much is Physics?"},
+            {"role": "assistant", "content": "It costs 1350."},
+        ]
+
+        faq_agent.answer_faq_question(
+            "and when is the class?", history=history, client=client
+        )
+
+        sent = client.calls[0]["messages"]
+        self.assertEqual(
+            sent,
+            [
+                {"role": "system", "content": faq_agent._INSTRUCTIONS},
+                *history,
+                {"role": "user", "content": "and when is the class?"},
+            ],
+        )
+
+    def test_invalid_history_entry_raises(self):
+        client = FakeClient([message(content="never used")])
+
+        with self.assertRaises(ValueError):
+            faq_agent.answer_faq_question(
+                "question", history=[{"role": "system", "content": "x"}], client=client
+            )
+
+        self.assertEqual(client.calls, [])
+
+    def test_course_and_timetable_results_are_json_safe(self):
+        course = SimpleNamespace(
+            course_id="00000000-0000-0000-0000-000000000010",
+            course_name="Physics",
+            course_type="Core",
+            course_fees=Decimal("1350.00"),
+            course_description="Mechanics",
+        )
+        entry = SimpleNamespace(
+            class_timetable_id="00000000-0000-0000-0000-000000000020",
+            course_id=course.course_id,
+            course=SimpleNamespace(course_name="Physics"),
+            class_timetable_date=datetime(2026, 12, 21, 8, 0, tzinfo=UTC),
+            class_timetable_from=time(8, 0),
+            class_timetable_to=time(9, 30),
+            class_timetable_max_student=24,
+        )
+        client = FakeClient(
+            [
+                message(
+                    tool_calls=[
+                        tool_call(
+                            "c1",
+                            name="search_courses",
+                            arguments='{"query": "physics"}',
+                        ),
+                        tool_call(
+                            "c2",
+                            name="search_timetables",
+                            arguments='{"query": "physics"}',
+                        ),
+                    ]
+                ),
+                message(content="Physics is 1350 and next meets on 21 December."),
+            ]
+        )
+
+        with (
+            mock.patch.object(
+                faq_agent, "search_courses", return_value=[course]
+            ) as courses,
+            mock.patch.object(
+                faq_agent, "search_timetables", return_value=[entry]
+            ) as timetables,
+        ):
+            faq_agent.answer_faq_question(
+                "what does physics cost and when is it?", client=client
+            )
+
+        courses.assert_called_once_with("physics", limit=5)
+        timetables.assert_called_once_with("physics", limit=5)
+        tool_messages = [m for m in client.calls[1]["messages"] if m["role"] == "tool"]
+        course_payload = json.loads(tool_messages[0]["content"])
+        timetable_payload = json.loads(tool_messages[1]["content"])
+        self.assertEqual(course_payload["results"][0]["course_fees"], "1350.00")
+        self.assertEqual(timetable_payload["results"][0]["date"], "2026-12-21")
+        self.assertEqual(timetable_payload["results"][0]["from"], "08:00")
+        self.assertEqual(timetable_payload["results"][0]["max_student"], 24)
 
 
 @override_settings(EMBEDDINGS=FAKE)

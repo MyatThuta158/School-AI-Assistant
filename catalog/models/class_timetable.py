@@ -62,4 +62,7 @@ class ClassTimetable(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.course.course_name} on {self.class_timetable_date:%Y-%m-%d} {self.class_timetable_from:%H:%M}"
+        return (
+            f"{self.course.course_name} on {self.class_timetable_date} "
+            f"{self.class_timetable_from}-{self.class_timetable_to}"
+        )

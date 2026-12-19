@@ -77,3 +77,8 @@ attempted.
   Tests fake that shape, so a provider-specific difference would surface as a tool error or a
   direct answer, not a crash.
 - No conversation memory: each call is one question. Follow-up support needs a later item.
+
+> **Updated by [ADR 007](007-unified-chatbot-tools.md) (work item 009):** the loop now offers
+> three tools (`search_faqs`, `search_courses`, `search_timetables`) and accepts optional
+> `history` turns, so a caller can send follow-up questions without the service storing
+> anything. The loop, the cap and the error handling described above are unchanged.

@@ -32,11 +32,16 @@ all. 500 characters fits comfortably inside the 1700-byte nonclustered key limit
 requirement's own field list (question columns, not answers).
 
 **2. Two rankings, RRF fusion, one public function.** `catalog.selectors.faq_search.search_faqs`
-runs a question search (`istartswith` first — the lookup the index can seek — then
-`icontains`, so a question that only contains the term is still found) and a cosine
-`VECTOR_DISTANCE` search over embedded rows. The two ordered ID lists are merged with
-Reciprocal Rank Fusion, `score(d) = Σ 1 / (k + rank)`, `k = 60`. RRF only uses rank, so it
-never compares a cosine score with a `LIKE` score.
+runs a question search (prefix first — the form the index can seek — then substring, so a
+question that only contains the term is still found) and a cosine `VECTOR_DISTANCE` search
+over embedded rows. The two ordered ID lists are merged with Reciprocal Rank Fusion,
+`score(d) = Σ 1 / (k + rank)`, `k = 60`. RRF only uses rank, so it never compares a cosine
+score with a text score.
+
+> **Later change (work item 009):** the text predicates no longer use `LIKE`, because this
+> instance answers `LIKE` unreliably for some prefixes. They now use `CHARINDEX` in
+> `catalog/selectors/text_predicates.py`; the prefix form still seeks the index. See
+> [ADR 007](007-unified-chatbot-tools.md).
 
 **3. Parallel execution.** The searches are independent and run in a two-worker
 `ThreadPoolExecutor`. Each worker uses its own Django connection and closes it afterwards.

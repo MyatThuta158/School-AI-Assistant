@@ -196,7 +196,7 @@ EMBEDDINGS = {
 }
 
 
-# OpenRouter / LLM for the FAQ chatbot (work item 008)
+# OpenRouter / LLM for the chatbot (work items 008-009)
 # Read per client construction, so tests can override with ``override_settings``. The key is
 # optional at import time: the rest of the API and the test suite do not need it. A missing key
 # becomes a clear OpenRouterError only when a chat call is actually attempted.
@@ -211,6 +211,6 @@ LLM = {
     "APP_NAME": env("OPENROUTER_APP_NAME", "School AI Assistant"),
     # A model that keeps requesting tools stops here instead of looping forever.
     "MAX_ITERATIONS": int(env("AGENT_MAX_ITERATIONS", "6")),
-    # How many FAQs the search tool returns to the model per call.
-    "TOOL_RESULT_LIMIT": 5,
+    # How many rows each search tool returns to the model per call.
+    "TOOL_RESULT_LIMIT": int(env("AGENT_TOOL_RESULT_LIMIT", "5")),
 }
