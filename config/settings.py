@@ -194,3 +194,23 @@ EMBEDDINGS = {
     # A sentence-transformers model name; must emit 384-float vectors, the column size.
     "MODEL": env("EMBEDDING_MODEL", "all-MiniLM-L6-v2"),
 }
+
+
+# OpenRouter / LLM for the chatbot (work items 008-009)
+# Read per client construction, so tests can override with ``override_settings``. The key is
+# optional at import time: the rest of the API and the test suite do not need it. A missing key
+# becomes a clear OpenRouterError only when a chat call is actually attempted.
+LLM = {
+    "API_KEY": env("OPENROUTER_API_KEY", ""),
+    # A current OpenRouter free model that advertises tool calling. Override per environment.
+    "MODEL": env("OPENROUTER_MODEL", "z-ai/glm-5.3:free"),
+    "BASE_URL": env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+    "TIMEOUT": int(env("OPENROUTER_TIMEOUT", "60")),
+    # Optional OpenRouter attribution headers.
+    "SITE_URL": env("OPENROUTER_SITE_URL", ""),
+    "APP_NAME": env("OPENROUTER_APP_NAME", "School AI Assistant"),
+    # A model that keeps requesting tools stops here instead of looping forever.
+    "MAX_ITERATIONS": int(env("AGENT_MAX_ITERATIONS", "6")),
+    # How many rows each search tool returns to the model per call.
+    "TOOL_RESULT_LIMIT": int(env("AGENT_TOOL_RESULT_LIMIT", "5")),
+}
