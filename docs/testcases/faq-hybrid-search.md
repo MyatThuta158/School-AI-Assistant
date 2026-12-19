@@ -1,5 +1,9 @@
 # Test cases — FAQ hybrid search (work item 007)
 
+> The text half now uses `CHARINDEX` predicates instead of `LIKE`
+> (`catalog/selectors/text_predicates.py`); every case below still holds, and
+> `catalog/tests/test_text_predicates.py` covers the predicates directly.
+
 Executed at Step 7 against a throwaway database, never the development database.
 Automated coverage for the same behaviour lives in `catalog/tests/test_faq_search.py`
 (`python manage.py test catalog`), using the deterministic fake embedding provider.

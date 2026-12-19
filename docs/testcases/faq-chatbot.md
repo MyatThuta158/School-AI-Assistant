@@ -1,5 +1,9 @@
 # Test cases — Agentic FAQ chatbot (work item 008)
 
+> Superseded for current behaviour by [`unified-chatbot.md`](unified-chatbot.md) (work item
+> 009): the single tool `search` is now `search_faqs`, alongside `search_courses` and
+> `search_timetables`. This file is kept as the record of what item 008 delivered.
+
 Automated coverage: `python manage.py test catalog` (`catalog/tests/test_faq_agent.py`,
 `catalog/tests/test_openrouter.py`), which fakes the LLM and never touches the network.
 Case TC-010 onwards are manual, run against a throwaway database with a real

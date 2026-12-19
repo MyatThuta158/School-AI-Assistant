@@ -11,7 +11,8 @@ searches' scores to share a scale.
 SQL Server cannot index a ``VECTOR`` column (ADR 003) and exact cosine scan is correct at
 catalog scale, so the vector search reads every embedded FAQ. The question search is the one
 the new ``ix_faq_question`` index accelerates: a prefix lookup can seek the index, and the
-substring pass fills the rest of the candidate list.
+substring pass fills the rest of the candidate list. Both text predicates are built in
+``catalog.selectors.text_predicates`` — see that module for why they avoid ``LIKE``.
 """
 
 import json
@@ -24,6 +25,7 @@ from django.db import DatabaseError, close_old_connections, connection, connecti
 
 from catalog.embeddings import embed_texts
 from catalog.models import Faq
+from catalog.selectors import text_predicates
 
 logger = logging.getLogger(__name__)
 
@@ -102,12 +104,15 @@ def _run_searches(
 
 
 def _in_clean_connection(
-    operation: Callable[[str, int], list[uuid.UUID]], query: str, candidates: int
+    operation: Callable[..., list[uuid.UUID]],
+    query: str,
+    candidates: int,
+    *args: object,
 ) -> list[uuid.UUID]:
     """Give a worker its own healthy connection and close it before leaving."""
     close_old_connections()
     try:
-        return operation(query, candidates)
+        return operation(query, candidates, *args)
     finally:
         connections.close_all()
 
@@ -115,14 +120,18 @@ def _in_clean_connection(
 def _text_search(query: str, candidates: int) -> list[uuid.UUID]:
     """Rank questions that start with the query first, then those that contain it.
 
-    ``istartswith`` is the lookup the ``ix_faq_question`` index can seek. The substring
-    pass is deliberately still present: an index cannot serve ``%term%``, and dropping
-    mid-question matches would make the text side much less useful.
+    The prefix pass is the one ``ix_faq_question`` can seek. The substring pass is
+    deliberately still present: an index cannot serve a mid-string match, and dropping
+    mid-question matches would make the text side much less useful. Both predicates come
+    from ``text_predicates`` rather than ``LIKE``; see that module for why.
     """
+    order = ("faq_question", "pk")
     try:
         prefix_ids = list(
-            Faq.objects.filter(faq_question__istartswith=query)
-            .order_by("faq_question", "pk")
+            text_predicates.starts_with(
+                Faq.objects.all(), "[FAQ].[faq_question]", query
+            )
+            .order_by(*order)
             .values_list("pk", flat=True)[:candidates]
         )
         if len(prefix_ids) >= candidates:
@@ -130,9 +139,9 @@ def _text_search(query: str, candidates: int) -> list[uuid.UUID]:
 
         remaining = candidates - len(prefix_ids)
         contains_ids = list(
-            Faq.objects.filter(faq_question__icontains=query)
+            text_predicates.contains(Faq.objects.all(), "[FAQ].[faq_question]", query)
             .exclude(pk__in=prefix_ids)
-            .order_by("faq_question", "pk")
+            .order_by(*order)
             .values_list("pk", flat=True)[:remaining]
         )
     except DatabaseError:

@@ -13,6 +13,7 @@ itself stays with the viewsets, so the write path is visible where the request i
 
 import logging
 from collections.abc import Callable, Sequence
+from datetime import date, datetime, time
 from typing import Any
 
 from rest_framework import status
@@ -63,11 +64,29 @@ def faq_text(field: Callable[[str], Any]) -> str:
 
 def timetable_text(field: Callable[[str], Any]) -> str:
     """A schedule row rendered as natural text -- queries describe classes in words."""
+    date = _as_date(field("class_timetable_date"))
+    start = _as_time(field("class_timetable_from"))
+    end = _as_time(field("class_timetable_to"))
     return (
-        f"Class on {field('class_timetable_date'):%Y-%m-%d} "
-        f"from {field('class_timetable_from'):%H:%M} to {field('class_timetable_to'):%H:%M}, "
+        f"Class on {date:%Y-%m-%d} from {start:%H:%M} to {end:%H:%M}, "
         f"{field('class_timetable_max_student')} seats."
     )
+
+
+def _as_date(value: Any) -> date:
+    """Coerce a date/datetime, or its ISO text, so the recipe also serves DRF input."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return date.fromisoformat(value)
+
+
+def _as_time(value: Any) -> time:
+    """Coerce a time, or its ISO text, so the recipe also serves DRF input."""
+    if isinstance(value, time):
+        return value
+    return time.fromisoformat(value)
 
 
 _TEXT_BUILDERS = {Course: course_text, Faq: faq_text, ClassTimetable: timetable_text}

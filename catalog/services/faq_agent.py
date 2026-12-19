@@ -1,60 +1,91 @@
-"""The agentic FAQ loop: let the model decide when to search, then answer from the results.
+"""The unified agentic chatbot: let the model pick tools, then answer from their results.
 
 The loop is deliberately small and provider-agnostic:
 
-    user question -> model -> tool call(s) -> search_faqs -> tool results -> model -> answer
+    user question -> model -> tool call(s) -> search_* selectors -> results -> model -> answer
 
-It keeps the whole conversation in memory for one call. Persistence, HTTP routing and
-streaming are separate concerns (and out of scope for work item 008). The model can call the
-search tool zero, one or several times; each turn's calls are all executed before the next
-model turn.
+Three domain tools are offered at once (FAQ, course, timetable); the model decides which
+ones a question needs, including more than one. It keeps the conversation in memory for one
+call and optionally accepts earlier turns so follow-up questions keep context. Persistence,
+HTTP routing and streaming are separate concerns.
 """
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from datetime import date, datetime, time
 from typing import Any, Protocol
 
 from django.conf import settings
 
+from catalog.selectors.course_search import search_courses
 from catalog.selectors.faq_search import search_faqs
+from catalog.selectors.timetable_search import search_timetables
 
 logger = logging.getLogger(__name__)
 
-SEARCH_TOOL_NAME = "search"
+FAQ_TOOL_NAME = "search_faqs"
+COURSE_TOOL_NAME = "search_courses"
+TIMETABLE_TOOL_NAME = "search_timetables"
 
-# Chat Completions nests the function object; the name/description/parameters match the
-# requested tool contract. A future tool is one more entry in TOOL_HANDLERS.
-SEARCH_TOOL: dict[str, Any] = {
-    "type": "function",
-    "function": {
-        "name": SEARCH_TOOL_NAME,
-        "description": "Search the FAQ database for entries matching the given query.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Search query text to look up in the FAQ database.",
-                }
+
+def _tool(name: str, description: str, what: str) -> dict[str, Any]:
+    """One tool definition. Chat Completions nests the function object."""
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": f"Search query text to look up in the {what}.",
+                    }
+                },
+                "required": ["query"],
+                "additionalProperties": False,
             },
-            "required": ["query"],
-            "additionalProperties": False,
         },
-    },
-}
+    }
+
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    _tool(
+        FAQ_TOOL_NAME,
+        "Search the FAQ database for entries matching the given query.",
+        "FAQ database",
+    ),
+    _tool(
+        COURSE_TOOL_NAME,
+        "Search the course catalog by course name, description, type or topic. Returns "
+        "name, type, fees and description.",
+        "course catalog",
+    ),
+    _tool(
+        TIMETABLE_TOOL_NAME,
+        "Search class timetable entries by course name, date, time or topic. Returns the "
+        "class date, start and end time, capacity and course name.",
+        "class timetable",
+    ),
+]
 
 _INSTRUCTIONS = """You are the School AI Assistant, a helpful school catalog assistant.
 
-Answer the user's question. When you need facts from the school's FAQ catalog, call the
-`search` tool with a focused query. You may call it more than once, and you may refine the
-query based on what earlier results returned.
+Answer the user's question using the tools you have:
+- `search_faqs`: school policies, rules, requirements and general questions.
+- `search_courses`: course details such as name, type, fees and description.
+- `search_timetables`: when classes happen, their times and capacity.
+
+Pick whichever tools the question needs. One question may need several tools or several
+calls; refine the query based on what earlier results returned.
 
 Rules:
 - Ground every catalog fact (fees, policies, schedules, requirements, course details) in the
-  FAQ results you received. Do not invent, guess or fill gaps with general knowledge.
+  tool results you received. Do not invent, guess or fill gaps with general knowledge.
 - If the results are empty or do not answer the question, say plainly that you do not have
-  that information in the school FAQ catalog. Suggest contacting the school if appropriate.
+  that information in the school catalog. Suggest contacting the school if appropriate.
 - Do not search for greetings or questions you can answer without catalog facts.
 - Keep the final answer concise and natural. Do not mention tool names, JSON or internal IDs.
 """
@@ -79,10 +110,15 @@ class ChatClient(Protocol):
 def answer_faq_question(
     question: str,
     *,
+    history: Iterable[dict[str, str]] | None = None,
     client: ChatClient | None = None,
     max_iterations: int | None = None,
 ) -> str:
-    """Answer ``question`` through an agentic FAQ search loop.
+    """Answer ``question`` through the agentic loop over the FAQ, course and timetable tools.
+
+    ``history`` carries earlier turns so follow-up questions keep context; it is a sequence of
+    ``{"role": "user" | "assistant", "content": str}`` messages in chronological order. The
+    assistant's new answer is returned, not stored: the caller appends it to its own history.
 
     ``client`` is injectable for tests and future providers; production callers omit it and
     get an ``OpenRouterClient``. ``max_iterations`` caps LLM turns, not individual tool calls:
@@ -110,11 +146,12 @@ def answer_faq_question(
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _INSTRUCTIONS},
+        *_history_messages(history),
         {"role": "user", "content": question},
     ]
 
     for _turn in range(turns):
-        message = client.chat(messages, tools=[SEARCH_TOOL])
+        message = client.chat(messages, tools=TOOL_DEFINITIONS)
         tool_calls = list(getattr(message, "tool_calls", None) or [])
 
         if not tool_calls:
@@ -126,7 +163,7 @@ def answer_faq_question(
         messages.append(_assistant_message(message, tool_calls))
         for index, call in enumerate(tool_calls):
             name, arguments = _call_parts(call)
-            result = _execute_tool_call(name, arguments)
+            result = execute_tool_call(name, arguments)
             messages.append(
                 {
                     "role": "tool",
@@ -159,7 +196,12 @@ def _assistant_message(message: Any, tool_calls: list[Any]) -> dict[str, Any]:
     }
 
 
-def _execute_tool_call(name: str, arguments: str) -> dict[str, Any]:
+def execute_tool_call(name: str, arguments: str) -> dict[str, Any]:
+    """Run one tool call and always return a JSON-serializable dict for the model.
+
+    Unknown tools, malformed JSON, wrong argument shapes and a failing selector come back as
+    ``{"error": ...}`` so the model can recover or explain, never as an exception here.
+    """
     handler = TOOL_HANDLERS.get(name)
     if handler is None:
         return {
@@ -177,26 +219,48 @@ def _execute_tool_call(name: str, arguments: str) -> dict[str, Any]:
     return handler(parsed)
 
 
-def _search_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+def _query_result(
+    arguments: dict[str, Any],
+    label: str,
+    search: Callable[..., list[Any]],
+    serialize: Callable[[Any], dict[str, Any]],
+) -> dict[str, Any]:
+    """Shared shape for every search tool: parse the query, search, serialize, report empties."""
     query = arguments.get("query")
     if not isinstance(query, str) or not query.strip():
         return {"error": "The search tool requires a non-empty string query."}
 
     limit = int(getattr(settings, "LLM", {}).get("TOOL_RESULT_LIMIT", 5))
     try:
-        faqs = search_faqs(query.strip(), limit=limit)
+        rows = search(query.strip(), limit=limit)
     except Exception:
-        logger.exception("FAQ search tool failed for query %r.", query)
-        return {"error": "The FAQ search failed. Please try again."}
+        logger.exception("%s search tool failed for query %r.", label, query)
+        return {"error": f"The {label} search failed. Please try again."}
 
-    results = [_serialize_faq(faq) for faq in faqs]
-    if not results:
-        return {"results": [], "note": "No FAQ entries matched this query."}
-    return {"results": results}
+    if not rows:
+        return {"results": [], "note": f"No {label} entries matched this query."}
+    return {"results": [serialize(row) for row in rows]}
 
 
+def _search_faqs_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    return _query_result(arguments, "FAQ", search_faqs, _serialize_faq)
+
+
+def _search_courses_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    return _query_result(arguments, "course", search_courses, _serialize_course)
+
+
+def _search_timetables_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    return _query_result(
+        arguments, "timetable", search_timetables, _serialize_timetable
+    )
+
+
+# One entry per tool. A new data source is one definition plus one entry here.
 TOOL_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
-    SEARCH_TOOL_NAME: _search_tool,
+    FAQ_TOOL_NAME: _search_faqs_tool,
+    COURSE_TOOL_NAME: _search_courses_tool,
+    TIMETABLE_TOOL_NAME: _search_timetables_tool,
 }
 
 
@@ -209,6 +273,56 @@ def _serialize_faq(faq: Any) -> dict[str, str]:
         "question": faq.faq_question,
         "answer": faq.faq_answer,
     }
+
+
+def _serialize_course(course: Any) -> dict[str, Any]:
+    return {
+        "course_id": str(course.course_id),
+        "course_name": course.course_name,
+        "course_type": course.course_type,
+        # str(), not float(): the JSON keeps the exact stored decimal.
+        "course_fees": str(course.course_fees),
+        "course_description": course.course_description,
+    }
+
+
+def _serialize_timetable(entry: Any) -> dict[str, Any]:
+    return {
+        "class_timetable_id": str(entry.class_timetable_id),
+        "course_id": str(entry.course_id),
+        "course_name": entry.course.course_name,
+        "date": _format_timetable_date(entry.class_timetable_date),
+        "from": _format_timetable_time(entry.class_timetable_from),
+        "to": _format_timetable_time(entry.class_timetable_to),
+        "max_student": entry.class_timetable_max_student,
+    }
+
+
+def _format_timetable_date(value: Any) -> str:
+    """ISO date for the model; plain values pass through so the tool never raises."""
+    return f"{value:%Y-%m-%d}" if isinstance(value, date | datetime) else str(value)
+
+
+def _format_timetable_time(value: Any) -> str:
+    """``HH:MM`` for the model; plain values pass through so the tool never raises."""
+    return f"{value:%H:%M}" if isinstance(value, time) else str(value)
+
+
+def _history_messages(history: Iterable[dict[str, str]] | None) -> list[dict[str, str]]:
+    """Validate earlier turns to the two roles the model accepts for past conversation."""
+    if not history:
+        return []
+
+    messages: list[dict[str, str]] = []
+    for turn in history:
+        role = turn.get("role")
+        content = turn.get("content")
+        if role not in {"user", "assistant"} or not isinstance(content, str):
+            raise ValueError(
+                'History entries need {"role": "user" | "assistant", "content": str}.'
+            )
+        messages.append({"role": role, "content": content})
+    return messages
 
 
 def _call_id(call: Any, index: int) -> str:

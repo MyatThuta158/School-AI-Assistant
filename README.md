@@ -83,6 +83,7 @@ Then fill in `.env`. Every setting is required unless noted:
 | `OPENROUTER_TIMEOUT` | `60` | Seconds per LLM request |
 | `OPENROUTER_SITE_URL` / `OPENROUTER_APP_NAME` | *(blank)* / `School AI Assistant` | Optional OpenRouter attribution headers |
 | `AGENT_MAX_ITERATIONS` | `6` | Maximum LLM turns per chatbot question |
+| `AGENT_TOOL_RESULT_LIMIT` | `5` | Rows each search tool returns to the model |
 
 `.env` is git-ignored. Never commit it.
 
@@ -203,9 +204,15 @@ Indexes: `ix_course_name`, `ix_course_type`, `ix_timetable_date` (date, start),
 `FAQ.faq_question` (migration `0007`; the column is bounded to 500 characters because SQL
 Server cannot index `nvarchar(max)`).
 
-## FAQ hybrid search
+## Hybrid search
 
-`catalog/selectors/faq_search.py` exposes one public function:
+Every catalog search follows the same shape and exposes exactly one public function:
+
+| Module | Public function | Text half | Vector half |
+| --- | --- | --- | --- |
+| `catalog/selectors/faq_search.py` | `search_faqs(query, *, limit=10)` | `FAQ.faq_question` (indexed) | `FAQ.embedding` |
+| `catalog/selectors/course_search.py` | `search_courses(query, *, limit=10)` | `Course.course_name` (indexed) + `course_description` | `Course.embedding` |
+| `catalog/selectors/timetable_search.py` | `search_timetables(query, *, limit=10)` | course name, through the FK | `Class_Timetable.embedding` |
 
 ```python
 from catalog.selectors.faq_search import search_faqs
@@ -213,32 +220,53 @@ from catalog.selectors.faq_search import search_faqs
 faqs = search_faqs("is attendance compulsory", limit=5)  # -> list[Faq], best first
 ```
 
-It runs two searches concurrently — an indexed text search over `faq_question` (prefix match
-first, then substring) and a cosine `VECTOR_DISTANCE` search over the FAQ `embedding` column —
-then fuses their ranked lists with Reciprocal Rank Fusion (`k = 60`). An empty question returns
-`[]`; if either search fails (e.g. the embedding model is down) the other's results are still
-returned, logged as an `ERROR`. FAQs with a `NULL` vector are text-searchable only. There is
-no HTTP route yet. See `docs/adr/005-faq-hybrid-search.md`.
+Each call runs two searches concurrently — a text search (prefix match first, then substring)
+and a cosine `VECTOR_DISTANCE` search over that table's `embedding` column — then fuses their
+ranked lists with Reciprocal Rank Fusion (`k = 60`). An empty query returns `[]`; if either
+search fails (e.g. the embedding model is down) the other's results are still returned, logged
+as an `ERROR`. Rows with a `NULL` vector are text-searchable only.
 
-## FAQ chatbot (agentic function calling)
+The text predicates live in `catalog/selectors/text_predicates.py`. They use `CHARINDEX`
+rather than `LIKE`, because this project's SQL Server answers `LIKE` unreliably (e.g.
+`'Mathematics' LIKE 'Maths%'` returns no rows, while `LIKE 'Mathe%'` does). See
+`docs/adr/005-faq-hybrid-search.md`.
 
-`catalog/services/faq_agent.py` exposes one function:
+## Chatbot (agentic function calling)
+
+`catalog/services/faq_agent.py` exposes one function for all three domains:
 
 ```python
 from catalog.services.faq_agent import answer_faq_question
 
-print(answer_faq_question("I just discovered the course. Can I join it?"))
+print(answer_faq_question("How much is Physics and when does it meet?"))
+print(
+    answer_faq_question(
+        "and what does it cost?",
+        history=[
+            {"role": "user", "content": "When does the Physics class meet?"},
+            {"role": "assistant", "content": "On 21 December, 08:00-09:30."},
+        ],
+    )
+)
 ```
 
 The model (OpenRouter, OpenAI-compatible Chat Completions, see
-`catalog/services/openrouter.py`) decides whether to call a `search` tool wired to
-`search_faqs`. Every requested call is executed, its JSON results are added to the
-conversation, and the model is called again until it answers — at most `AGENT_MAX_ITERATIONS`
-turns, after which `AgentLoopLimitError` is raised. Invalid tool arguments, unknown tools and
-failed searches come back to the model as `{"error": ...}` so it can recover; an empty search
-says so, so the model can answer that it does not know instead of inventing an answer. A
-missing key or a provider outage raises `OpenRouterError`. There is no HTTP route or
-conversation memory yet. See `docs/adr/006-agentic-faq-chatbot.md`.
+`catalog/services/openrouter.py`) is offered three tools — `search_faqs`, `search_courses` and
+`search_timetables` — wired to the three search functions above, and picks whichever the
+question needs. One turn may request several calls, across domains. Every requested call is
+executed, its JSON results are added to the conversation, and the model is called again until
+it answers — at most `AGENT_MAX_ITERATIONS` turns, after which `AgentLoopLimitError` is raised.
+Each tool returns at most `AGENT_TOOL_RESULT_LIMIT` rows.
+
+Invalid tool arguments, unknown tools and failed searches come back to the model as
+`{"error": ...}` so it can recover; an empty search says so, so the model can answer that it
+does not know instead of inventing an answer. Greetings are answered without a search. A
+missing key or a provider outage raises `OpenRouterError`.
+
+`history` takes earlier turns (`{"role": "user" | "assistant", "content": str}`, chronological)
+so a follow-up keeps context. It is not stored: the caller keeps the conversation and appends
+the returned answer. There is still no HTTP route. See
+`docs/adr/006-agentic-faq-chatbot.md` and `docs/adr/007-unified-chatbot-tools.md`.
 
 ## Project structure
 
@@ -266,7 +294,7 @@ conversation memory yet. See `docs/adr/006-agentic-faq-chatbot.md`.
 │   ├── permissions.py        # Public reads, staff-only writes
 │   ├── urls.py               # Router registrations
 │   ├── embeddings/           # Pluggable providers: local MiniLM, fake
-│   ├── selectors/            # Read-side queries: faq_search.py is the hybrid FAQ search
+│   ├── selectors/            # Read side, one public hybrid search per table + text_predicates
 │   ├── services/             # Use cases + external calls: embeddings, openrouter, faq_agent
 │   ├── api/                  # One ModelViewSet per resource
 │   │   ├── courses.py        # CourseViewSet
@@ -276,9 +304,12 @@ conversation memory yet. See `docs/adr/006-agentic-faq-chatbot.md`.
 │   ├── management/commands/  # refresh_embeddings (backfill/repair)
 │   ├── tests/
 │   │   ├── api/              # One test module per resource + embeddings
-│   │   ├── test_faq_search.py  # Hybrid search (transactional: real worker threads)
-│   │   ├── test_faq_agent.py   # Agent loop, fake LLM, real selector wiring
-│   │   └── test_openrouter.py  # Client config and error boundary
+│   │   ├── test_faq_search.py       # Hybrid FAQ search (transactional: real threads)
+│   │   ├── test_course_search.py    # Hybrid course search
+│   │   ├── test_timetable_search.py # Hybrid timetable search
+│   │   ├── test_text_predicates.py  # The shared CHARINDEX predicates
+│   │   ├── test_faq_agent.py        # Agent loop, fake LLM, real selector wiring
+│   │   └── test_openrouter.py       # Client config and error boundary
 │   └── migrations/           # Schema history (0006 adds the VECTOR columns)
 ├── docs/                     # ERD, test cases and ADRs
 └── .venv/                    # Virtual environment (git-ignored)
@@ -327,6 +358,7 @@ conversation memory yet. See `docs/adr/006-agentic-faq-chatbot.md`.
 - [x] Per-row catalog embeddings (`VECTOR(384)` columns + `refresh_embeddings`)
 - [x] FAQ hybrid search (indexed text + vector, RRF, one function)
 - [x] Agentic FAQ chatbot (LLM tool calling over `search_faqs`, bounded loop)
+- [x] Unified chatbot over FAQ, course and timetable search (one function, three tools)
 - [ ] Authentication tokens for non-browser clients (JWT or DRF tokens)
 - [ ] AI assistance features
 - [ ] Linting baseline (`ruff`)
