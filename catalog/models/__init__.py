@@ -8,9 +8,10 @@ Import order matters: `course` defines nothing that depends on its siblings, whi
 `from catalog.models import Course, Faq, ClassTimetable` working for every caller and
 keeps the app's model registry identical to the single-module layout.
 
-Each catalog row also owns an `embedding` VECTOR(384) column. It is deliberately not a
-model field (mssql-django has no VectorField and a stand-in type would lie about the
-column): catalog/services/embeddings.py owns every vector read and write.
+Each catalog row also owns an `embedding` VECTOR(384) column, declared as
+`catalog.models.vector.VectorField`: the ORM reads and writes it like any other field, so
+the vector is saved in the row's own INSERT/UPDATE (see
+docs/adr/004-embedding-in-the-row-write.md).
 """
 
 from catalog.models.class_timetable import ClassTimetable

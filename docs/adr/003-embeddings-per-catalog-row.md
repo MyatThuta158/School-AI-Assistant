@@ -1,6 +1,7 @@
 # ADR 003 — Each catalog row carries its own embedding
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR 004 (the column is now a model field, written in the row's own
+  INSERT/UPDATE)
 - **Date:** 2026-12-13
 - **Work item:** 006
 - **Supersedes:** 002 "Vector storage" (deleted with the design it described)
