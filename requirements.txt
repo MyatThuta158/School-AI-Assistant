@@ -7,3 +7,5 @@ python-dotenv==1.2.1
 openai==3.72.0
 # Local embeddings for the catalog rows (EMBEDDING_PROVIDER=local). Pulls in torch.
 sentence-transformers==6.3.0
+# OpenAPI schema + Swagger UI for the DRF API.
+drf-spectacular==0.28.0
