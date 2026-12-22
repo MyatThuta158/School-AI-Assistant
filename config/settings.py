@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "accounts",
     "catalog",
     "rest_framework",
+    "drf_spectacular",
     "corsheaders",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -162,6 +163,17 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
+    # Per user, for the chatbot only: every question spends LLM quota. Counters live in the
+    # default cache, which is per process until a shared CACHES backend is configured.
+    "DEFAULT_THROTTLE_RATES": {"chat": env("CHAT_THROTTLE_RATE", "10/min")},
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "School AI Assistant API",
+    "DESCRIPTION": "Course catalog, FAQ, timetable, and chatbot endpoints.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 # Browser clients on other origins. Empty means same-origin only (the safe default).

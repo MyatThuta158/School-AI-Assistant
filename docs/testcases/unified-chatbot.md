@@ -59,5 +59,6 @@ questions that depend on the previous turn.
 | TC-145 | "What is the canteen menu?" | honest "not in the catalog" answer, no invented facts |
 | TC-146 | Bad API key | `OpenRouterError`, not a crash inside the loop |
 
-Out of scope for this pass (documented deferrals): an HTTP chat endpoint, server-side
+Out of scope for this pass (documented deferrals): an HTTP chat endpoint (added later, see
+`chat-api.md`), server-side
 conversation storage, streaming, retries/backoff, and relevance cut-offs on search results.

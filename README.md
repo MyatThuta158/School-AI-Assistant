@@ -15,6 +15,7 @@ endpoints (plus the Django admin for data entry).
 | Database | SQL Server 2025 Express (LocalDB) |
 | DB driver | mssql-django 2.0.0 + ODBC Driver 18 |
 | Embeddings | `sentence-transformers` MiniLM (384-d, runs locally) |
+| API docs | drf-spectacular (OpenAPI 3 + Swagger UI) |
 
 ## Requirements
 
@@ -84,6 +85,7 @@ Then fill in `.env`. Every setting is required unless noted:
 | `OPENROUTER_SITE_URL` / `OPENROUTER_APP_NAME` | *(blank)* / `School AI Assistant` | Optional OpenRouter attribution headers |
 | `AGENT_MAX_ITERATIONS` | `6` | Maximum LLM turns per chatbot question |
 | `AGENT_TOOL_RESULT_LIMIT` | `5` | Rows each search tool returns to the model |
+| `CHAT_THROTTLE_RATE` | `10/min` | Chat questions allowed per user |
 
 `.env` is git-ignored. Never commit it.
 
@@ -124,6 +126,8 @@ python manage.py runserver
 | URL | What it is |
 | --- | --- |
 | <http://127.0.0.1:8000/api/v1/> | API root (browsable) |
+| <http://127.0.0.1:8000/api/docs/> | Swagger UI (interactive API docs) |
+| <http://127.0.0.1:8000/api/schema/> | OpenAPI schema (YAML) |
 | <http://127.0.0.1:8000/admin/> | Admin (needs a superuser) |
 
 Create an admin account:
@@ -134,7 +138,7 @@ python manage.py createsuperuser
 
 ## API
 
-All endpoints are under `/api/v1/`. Reads are public; **writes require a staff account**
+All endpoints are under `/api/v1/`. Catalog reads are public; **writes require a staff account**
 (`is_staff=True`). Log in through `/admin/` and use the browsable API, or send a session
 cookie. Non-staff users get `403` on write methods.
 
@@ -143,6 +147,7 @@ cookie. Non-staff users get `403` on write methods.
 | Courses | `GET/POST /api/v1/courses/`<br>`GET/PUT/PATCH/DELETE /api/v1/courses/{id}/` | `search`, `ordering` |
 | FAQs | `GET/POST /api/v1/faqs/`<br>`GET/PUT/PATCH/DELETE /api/v1/faqs/{id}/` | `search`, `ordering` |
 | Timetable | `GET/POST /api/v1/timetable/`<br>`GET/PUT/PATCH/DELETE /api/v1/timetable/{id}/` | `ordering` |
+| Chatbot | `POST /api/v1/chat/` (any logged-in user) | — |
 
 `search` and `ordering` come from the project-wide `DEFAULT_FILTER_BACKENDS`
 (`SearchFilter`, `OrderingFilter`); the searchable and orderable fields are declared per
@@ -233,6 +238,33 @@ rather than `LIKE`, because this project's SQL Server answers `LIKE` unreliably 
 
 ## Chatbot (agentic function calling)
 
+`POST /api/v1/chat/` answers one question. It needs a logged-in user (session cookie plus CSRF
+token) and `OPENROUTER_API_KEY`, and is limited to `CHAT_THROTTLE_RATE` per user.
+
+```json
+{
+  "question": "and what does it cost?",
+  "history": [
+    {"role": "user", "content": "When does the Physics class meet?"},
+    {"role": "assistant", "content": "On 21 December, 08:00-09:30."}
+  ]
+}
+```
+
+The response is `{"answer": "..."}`. `history` is optional (at most 20 turns of 4,000
+characters; a question is at most 1,000).
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid question or history |
+| `403` | Not logged in, or missing CSRF token |
+| `429` | Rate limit reached |
+| `502` | The model gave no usable answer |
+| `503` | The model is unavailable or no API key is set |
+
+The question, history and matching catalog rows are sent to OpenRouter. See
+`docs/adr/008-chat-endpoint.md`.
+
 `catalog/services/faq_agent.py` exposes one function for all three domains:
 
 ```python
@@ -265,7 +297,7 @@ missing key or a provider outage raises `OpenRouterError`.
 
 `history` takes earlier turns (`{"role": "user" | "assistant", "content": str}`, chronological)
 so a follow-up keeps context. It is not stored: the caller keeps the conversation and appends
-the returned answer. There is still no HTTP route. See
+the returned answer. See
 `docs/adr/006-agentic-faq-chatbot.md` and `docs/adr/007-unified-chatbot-tools.md`.
 
 ## Project structure
@@ -299,7 +331,8 @@ the returned answer. There is still no HTTP route. See
 │   ├── api/                  # One ModelViewSet per resource
 │   │   ├── courses.py        # CourseViewSet
 │   │   ├── faqs.py           # FaqViewSet
-│   │   └── timetable.py      # ClassTimetableViewSet
+│   │   ├── timetable.py      # ClassTimetableViewSet
+│   │   └── chat.py           # ChatView (POST /api/v1/chat/)
 │   ├── admin.py              # Admin registration
 │   ├── management/commands/  # refresh_embeddings (backfill/repair)
 │   ├── tests/
@@ -359,6 +392,7 @@ the returned answer. There is still no HTTP route. See
 - [x] FAQ hybrid search (indexed text + vector, RRF, one function)
 - [x] Agentic FAQ chatbot (LLM tool calling over `search_faqs`, bounded loop)
 - [x] Unified chatbot over FAQ, course and timetable search (one function, three tools)
+- [x] Chatbot HTTP endpoint (`POST /api/v1/chat/`)
 - [ ] Authentication tokens for non-browser clients (JWT or DRF tokens)
 - [ ] AI assistance features
 - [ ] Linting baseline (`ruff`)

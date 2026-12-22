@@ -7,11 +7,19 @@ Re-exports keep `from catalog.serializers import CourseSerializer` working for v
 tests and any future caller.
 """
 
+from catalog.serializers.chat import (
+    ChatErrorSerializer,
+    ChatRequestSerializer,
+    ChatResponseSerializer,
+)
 from catalog.serializers.class_timetable import ClassTimetableSerializer
 from catalog.serializers.course import CourseSerializer
 from catalog.serializers.faq import FaqSerializer
 
 __all__ = [
+    "ChatErrorSerializer",
+    "ChatRequestSerializer",
+    "ChatResponseSerializer",
     "ClassTimetableSerializer",
     "CourseSerializer",
     "FaqSerializer",
